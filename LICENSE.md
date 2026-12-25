@@ -133,3 +133,5 @@ of your licenses.
 ---
 
 Required Notice: Copyright 2026 Oruga420 (https://github.com/Oruga420/orugas-mapping-projector-game)
+
+Required Notice: Provided as is, for personal and entertainment use. Oruga420 is not responsible for, and does not endorse, any use, modification or distribution of this software by others.

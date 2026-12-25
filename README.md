@@ -2,7 +2,7 @@
 
 ![Librero con cada libro iluminado como un pixel](imagenes/portada.jpg)
 
-> **Esta es la versión para uso personal y de entretenimiento.** Úsala en tu casa, con tus amigos, para jugar y aprender. No se permite el uso comercial: para eso hace falta otra licencia. Ver [Licencia](#licencia).
+> **Esta es la versión para uso personal y de entretenimiento.** Úsala en tu casa, con tus amigos, para jugar y aprender. Sin uso comercial. Lo que cada quien haga con este código es su responsabilidad, no de Oruga420. Ver [Deslinde](#deslinde).
 
 Projection mapping con un agente. Volteas la laptop hacia la pared, escribes lo que quieres ver, y Astra (`gpt-6.3-astra` con Codex) mira por la cámara, traza cada zona con un cursor a la vista y le pone luz: shaders, imágenes, video o un juego de 8 bits donde cada libro es un pixel.
 
@@ -39,23 +39,26 @@ La idea nació viendo [Mapshroom](https://mapshroom.dev), de Mirco Aurelio. Los 
 
 ## Licencia
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md).
+[PolyForm Noncommercial 1.0.0](LICENSE.md): puedes usarlo, cambiarlo y compartirlo sin fines comerciales, conservando la licencia y sus avisos.
 
-| Qué quieres hacer | ¿Puedes? |
-|---|---|
-| Usarlo en tu casa, en una fiesta o para aprender | Sí |
-| Cambiarlo y compartir tu versión sin cobrar | Sí, con esta misma licencia y el aviso de autoría |
-| Venderlo, cobrar por instalarlo, o usarlo en eventos, negocios o productos comerciales | No. Pide una licencia comercial a [Oruga420](https://github.com/Oruga420) |
+## Deslinde
 
-## Avisos
+Este código se comparte tal cual, gratis, para uso personal y de entretenimiento. **Quien lo use, lo cambie o lo comparta lo hace por su cuenta y riesgo.** En la medida en que la ley lo permita, Oruga420:
 
-- **Sin garantía.** Se entrega tal cual. Quien lo usa asume los riesgos, como dice la sección "No Liability" de la licencia.
-- **Proyecto independiente.** No está afiliado ni respaldado por OpenAI, Higgsfield, Mapshroom, Google ni otros servicios que menciona. Sus nombres y marcas son de sus dueños.
-- **Tus cuentas, tus costos.** El proyecto no incluye llaves ni cuentas. Cada quien usa las suyas, paga sus créditos y cumple los términos de cada servicio.
-- **Cámara y privacidad.** La foto de la pared se manda a OpenAI, y a Higgsfield si generas a partir de ella. No captures a otras personas sin su permiso. Tus fotos y sesiones se quedan en `datos/`, que no se sube al repo.
-- **Luces.** Los patrones y destellos pueden afectar a personas con epilepsia fotosensible. No apuntes el proyector a los ojos, a la calle, a vehículos ni a aeronaves.
-- **Lo que proyectas es tu responsabilidad.** Usa imágenes que tengas derecho a usar y superficies donde tengas permiso.
-- **Contribuciones.** Si mandas un cambio, confirmas que es tuyo y aceptas que Oruga420 lo use en este proyecto con cualquier licencia, incluida una comercial.
+- No da garantías, soporte ni mantenimiento.
+- No responde por daños, pérdidas, gastos, créditos consumidos ni problemas legales que resulten de usarlo.
+- No participa en lo que otras personas hagan con él, no lo revisa y no lo respalda. Eso incluye versiones modificadas, eventos, instalaciones y lo que se proyecte.
+
+Cada persona que lo usa es responsable de:
+
+- **Sus cuentas y costos.** El proyecto no trae llaves ni cuentas. Usas las tuyas y cumples los términos de cada servicio.
+- **La cámara.** La foto de la pared se manda a OpenAI, y a Higgsfield si generas a partir de ella. Pide permiso antes de captar a otras personas.
+- **Lo que proyecta y dónde.** Usa imágenes que tengas derecho a usar y superficies donde tengas permiso.
+- **La seguridad.** Los destellos pueden afectar a personas con epilepsia fotosensible. No apuntes el proyector a los ojos, a la calle, a vehículos ni a aeronaves.
+
+Es un proyecto independiente. No está afiliado ni respaldado por OpenAI, Higgsfield, Mapshroom ni otros servicios que menciona; sus marcas son de sus dueños.
+
+> **English:** Provided "as is", for personal and entertainment use, without warranty of any kind. To the extent permitted by law, Oruga420 is not liable for any use, modification or distribution of this code by others, and does not endorse it. You use it at your own risk and are responsible for your accounts, costs, content, privacy and safety.
 
 ## Seguridad
 

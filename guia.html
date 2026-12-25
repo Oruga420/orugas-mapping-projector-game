@@ -57,7 +57,7 @@ code{font:500 .92em ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere
 <details><summary>La profundidad tarda</summary><p>La primera vez descarga el modelo, cerca de 100 MB. Con la RTX 5060 usa WebGPU; sin ella corre en CPU y tarda más.</p></details>
 <details><summary>Una zona quedó mal</summary><p>Tócala y arrastra sus puntos, o selecciónala y dile a Astra qué corregir. Deshacer regresa cualquier cambio.</p></details>
 <details><summary>Quiero otro modelo o puerto</summary><p>Usa las variables <code>PARED_MODELO</code> y <code>PUERTO</code>.</p></details></section>
-<section class="naranja"><h2>Para uso personal y de entretenimiento</h2><p style="margin:0">Puedes usarlo, cambiarlo y compartirlo sin fines comerciales, con PolyForm Noncommercial 1.0.0. Para uso comercial necesitas otra licencia: pídela a Oruga420 en GitHub. El texto completo está en <code>LICENSE.md</code>.</p></section>
+<section class="naranja"><h2>Para uso personal y de entretenimiento</h2><p style="margin:0">Puedes usarlo, cambiarlo y compartirlo sin fines comerciales. Se entrega tal cual y sin garantía: lo que cada quien haga con él es su responsabilidad, no de Oruga420. La licencia está en <code>LICENSE.md</code> y el deslinde completo en <code>README.md</code>.</p></section>
 <div id="toast" role="status">Copiado</div>
 <script>
 const t=document.getElementById('toast');let k;document.querySelectorAll('[data-c]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.c);t.textContent='Copiado'}catch{t.textContent='Selecciónalo y copia a mano'}t.classList.add('si');clearTimeout(k);k=setTimeout(()=>t.classList.remove('si'),1400)});
