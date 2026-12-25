@@ -11,7 +11,7 @@ const COLORES = ['#ff8128', '#5aa7ff', '#ffd23f', '#ff5d8f', '#4fd1a5', '#b58cff
 const lienzo = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
 const E = {
-  modo: 'cargando', cam: { w: 1280, h: 720 }, foto: null, clara: null, gris: null, video: null, zonas: [], sel: new Set(), mapa: null, ver: 'luz', lineas: true,
+  modo: 'cargando', cam: { w: 1280, h: 720 }, foto: null, clara: null, gris: null, video: null, zonas: [], sel: new Set(), mapa: null, ver: 'foto', lineas: true,
   calce: null, salida: 'luz', sal: null, brillo: 1, teclas: {}, raton: [.5, .5], abajo: false, hist: [], dibujo: null, cuatro: null, ocupada: false, remotos: 0, escena: null,
   quieto: matchMedia('(prefers-reduced-motion: reduce)').matches
 };
@@ -342,7 +342,7 @@ function cerrarDibujo() { if (!E.dibujo || E.dibujo.length < 3) return; recordar
 function borrarSel() { if (!E.sel.size) return; recordar(); E.zonas = E.zonas.filter(z => !E.sel.has(z.id)); E.sel.clear(); cambio(); }
 
 function pintarGrupos() {
-  $('grupos').replaceChildren(...grupos().map(g => { const l = E.zonas.filter(z => z.grupo === g), b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'); b.style.setProperty('--c', colorDe(g)); n.textContent = l.length; b.append(i, g.replace(/-/g, ' '), n); b.setAttribute('aria-pressed', E.sel.size > 0 && l.every(z => E.sel.has(z.id))); b.onclick = () => { const todo = l.every(z => E.sel.has(z.id)) && E.sel.size === l.length; E.sel = new Set(todo ? [] : l.map(z => z.id)); pintarGrupos(); detalle(); }; return b; }));
+  $('grupos').replaceChildren(...grupos().map(g => { const l = E.zonas.filter(z => z.grupo === g), b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'); b.style.setProperty('--c', colorDe(g)); n.textContent = l.length; b.append(i, g.replace(/-/g, ' '), n); b.setAttribute('aria-pressed', E.sel.size > 0 && l.every(z => E.sel.has(z.id))); b.onclick = () => { const todo = l.every(z => E.sel.has(z.id)) && E.sel.size === l.length; E.sel = new Set(todo ? [] : l.map(z => z.id)); pintarGrupos(); detalle(); if (!todo && innerWidth > 940) $('detalle').scrollIntoView({ block: 'nearest' }); }; return b; }));
   $('b-borrar').disabled = !E.sel.size;
 }
 function detalle() {
@@ -369,7 +369,7 @@ async function recuperar() {
   const s = await fetch('/api/sesion').then(r => r.json()).catch(() => null); if (!s?.foto) return;
   const i = new Image(); i.src = s.foto; await i.decode(); ponerFoto(i, i.naturalWidth, i.naturalHeight); E.zonas = s.zonas || []; E.calce = s.calce || null;
   for (const c of E.zonas.map(z => z.contenido)) if (c?.url) await motor.medio(c.url, /\.(mp4|webm)$/.test(c.url) ? 'video' : 'imagen').catch(() => { });
-  if (s.escena) await ponerEscena(s.escena).catch(() => { }); pintarGrupos();
+  if (s.escena) await ponerEscena(s.escena).catch(() => { }); if (E.zonas.some(z => z.contenido)) ver('luz'); pintarGrupos();
 }
 
 document.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => ver(b.dataset.ver));

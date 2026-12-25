@@ -5,13 +5,14 @@ const NARANJA = '#ff7a1f', AZUL = '#1f6bff', CIAN = '#28d9ff', BLANCO = '#fff6e6
 const INVASORES = ['#ff2d6b', '#ffb400', '#8a4dff', '#22d37a'];
 
 function nuevo(m, p) {
-  const filas = p.filas.filter(f => f.length > 2);
+  // Solo repisas completas: una pila acostada no cuenta como fila aparte.
+  const largo = Math.max(...p.filas.map(f => f.length)), filas = p.filas.filter(f => f.length > Math.max(2, largo * .35));
   m.filas = filas; m.ultima = filas.length - 1;
   m.x = p.w / 2; m.tiros = []; m.bichos = []; m.caidas = []; m.chispas = []; m.listo = 0; m.sentido = 1; m.paso = 0; m.nivel ??= 1; m.fase = 'juega'; m.golpe = 0;
   const caja = f => [f[0].cx, f.at(-1).cx];
   for (let r = 0; r < Math.min(2, m.ultima - 1); r++) {
-    const [a, b] = caja(filas[r]), n = Math.min(7, Math.max(3, Math.floor(filas[r].length / 2)));
-    for (let i = 0; i < n; i++) m.bichos.push({ f: r, x: a + (b - a) * (i + .5) / n, c: INVASORES[(i + r) % 4], v: 1 });
+    const [a, b] = caja(filas[r]), n = Math.min(6, Math.max(3, Math.floor(filas[r].length / 3)));
+    for (let i = 0; i < n; i++) m.bichos.push({ f: r, x: a + (b - a) * (.2 + .6 * (i + .5) / n), c: INVASORES[(i + r) % 4], v: 1 });
   }
 }
 const cerca = (fila, x) => fila.reduce((m, z) => Math.abs(z.cx - x) < Math.abs(m.cx - x) ? z : m, fila[0]);
@@ -41,12 +42,12 @@ function cuadro(ctx, p) {
   if (teclas.a && m.listo <= 0 && m.tiros.length < 4) { m.tiros.push({ x: m.x, y: base[0].cy }); m.listo = .24; }
 
   // Los invasores caminan y bajan una repisa al tocar la orilla.
-  m.paso += dt * (1 + m.nivel * .3 + (14 - Math.min(14, m.bichos.length)) * .06);
+  m.paso += dt * (.8 + m.nivel * .2 + (12 - Math.min(12, m.bichos.length)) * .04);
   if (m.paso > .5) {
     m.paso = 0; let orilla = false;
-    for (const b of m.bichos) { b.x += m.sentido * 46 * paso; const f = F[b.f]; if (b.x < f[0].cx || b.x > f.at(-1).cx) orilla = true; }
+    for (const b of m.bichos) { b.x += m.sentido * 38 * paso; const f = F[b.f]; if (b.x < f[0].cx || b.x > f.at(-1).cx) orilla = true; }
     if (orilla) { m.sentido *= -1; for (const b of m.bichos) { b.x += m.sentido * 46 * paso; b.f++; } }
-    if (m.bichos.length && Math.random() < .3 + m.nivel * .06) { const b = m.bichos[Math.random() * m.bichos.length | 0]; m.caidas.push({ x: b.x, y: F[Math.min(b.f, m.ultima)][0].cy }); }
+    if (m.bichos.length && Math.random() < .16 + m.nivel * .05) { const b = m.bichos[Math.random() * m.bichos.length | 0]; m.caidas.push({ x: b.x, y: F[Math.min(b.f, m.ultima)][0].cy }); }
   }
   const filaDe = y => F.reduce((k, f, i) => Math.abs(f[0].cy - y) < Math.abs(F[k][0].cy - y) ? i : k, 0);
   for (const s of m.tiros) s.y -= 760 * paso * dt;
