@@ -1,6 +1,6 @@
 // Invasión de lomos: un juego de 8 bits donde cada zona es un pixel.
 // p.filas agrupa las zonas por repisa, de arriba a abajo y de izquierda a derecha.
-// Flechas izquierda y derecha mueven la nave, A (espacio) dispara.
+// Flechas izquierda y derecha mueven la nave, A o espacio dispara.
 const NARANJA = '#ff7a1f', AZUL = '#1f6bff', CIAN = '#28d9ff', BLANCO = '#fff6e6', ROJO = '#ff2d3f';
 const INVASORES = ['#ff2d6b', '#ffb400', '#8a4dff', '#22d37a'];
 

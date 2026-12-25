@@ -85,7 +85,7 @@ function trazar(lista, { ms, imantar = false } = {}) {
       await moverA(p[0], ms * .3); cursor.clic = performance.now(); traza = { hechos: [p[0]], c: colorDe(o.grupo) };
       for (let i = 1; i <= p.length; i++) { const a = p[i - 1], b = p[i % p.length]; await anim(ms * .62 / p.length, k => { const s = suave(k); cursor.x = a[0] + (b[0] - a[0]) * s; cursor.y = a[1] + (b[1] - a[1]) * s; }); traza.hechos.push(b); cursor.clic = performance.now(); }
       const vieja = E.zonas.find(z => z.id === o.id), z = { id: o.id, etiqueta: o.etiqueta, grupo: o.grupo, puntos: p, contenido: vieja?.contenido ?? null, nace: performance.now() };
-      vieja ? E.zonas.splice(E.zonas.indexOf(vieja), 1, z) : E.zonas.push(z); prof(z); hechas.push(z); traza = null; if (ms > 250) pintarGrupos();
+      vieja ? E.zonas.splice(E.zonas.indexOf(vieja), 1, z) : E.zonas.push(z); prof(z); hechas.push(z); traza = null; if (ms > 250 || hechas.length % 8 === 0) pintarGrupos();
     }
     cursor.apaga = performance.now() + 1500; cambio(); return hechas;
   });
@@ -362,7 +362,7 @@ function detalle() {
 function progreso(t) { const p = $('progreso'); if (p) { p.hidden = !t; p.textContent = t; } }
 function luz(k, v = '') { const l = $('luz-' + k); if (l) l.className = 'luz ' + v; }
 function ver(k) { if (k === 'prof' && !E.mapa) return medirProfundidad().then(() => ver('prof'), e => linea('error', e.message)); E.ver = k; document.querySelectorAll('[data-ver]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ver === k)); }
-const MAPA = { ArrowLeft: 'izq', ArrowRight: 'der', ArrowUp: 'arr', ArrowDown: 'aba', ' ': 'a', z: 'a', x: 'b' };
+const MAPA = { ArrowLeft: 'izq', ArrowRight: 'der', ArrowUp: 'arr', ArrowDown: 'aba', ' ': 'a', a: 'a', A: 'a', z: 'a', x: 'b' };
 const tecla = (k, v) => { if (['izq', 'der', 'arr', 'aba', 'a', 'b'].includes(k)) E.teclas[k] = !!v; };
 let pendiente; function guardar() { if (E.modo !== 'local') return; clearTimeout(pendiente); pendiente = setTimeout(() => fetch('/api/sesion', { method: 'PUT', body: JSON.stringify({ foto: E.foto && aURL(E.foto, 'image/jpeg', .92), zonas: JSON.parse(copia()), escena: E.escena, calce: E.calce && { ...E.calce, pares: E.calce.pares?.filter((_, i) => !(i % 4)) } }) }).catch(() => { }), 700); }
 async function recuperar() {
