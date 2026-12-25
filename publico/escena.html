@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Escena aislada</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:">
+</head>
+<body>
+<script>
+// Este documento no tiene origen propio (sandbox) ni red (CSP). El código de la escena corre en un Worker.
+const obrero = `
+let cuadro, c, ctx, m = {}, d, hud = '';
+const pintar = (z, color, alfa = 1) => { if (!z) return; ctx.globalAlpha = Math.max(0, Math.min(1, alfa)); ctx.fillStyle = color; ctx.beginPath(); z.puntos.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; };
+const zonas = e => { d = { zonas: e.zonas, filas: e.filas.map(f => f.map(i => e.zonas[i])) }; };
+function paso(e) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height);
+  cuadro(ctx, { t: e.t, dt: e.dt, w: c.width, h: c.height, m, zonas: d.zonas, filas: d.filas, teclas: e.teclas, raton: e.raton, pintar, hud: s => { hud = String(s).slice(0, 160); } });
+  const bitmap = c.transferToImageBitmap(); postMessage({ tipo: 'cuadro', bitmap, hud }, [bitmap]);
+}
+onmessage = ({ data: e }) => { try {
+  if (e.tipo === 'codigo') {
+    zonas(e); c = new OffscreenCanvas(e.w, e.h); ctx = c.getContext('2d');
+    cuadro = new Function(e.codigo + '\\n;return typeof cuadro === "function" ? cuadro : null')();
+    if (!cuadro) throw new Error('Falta function cuadro(ctx, p)');
+    paso({ t: 0, dt: 1 / 60, teclas: {}, raton: { x: 0, y: 0, abajo: false } });
+  } else if (e.tipo === 'zonas') zonas(e); else if (cuadro) paso(e);
+} catch (x) { cuadro = null; postMessage({ tipo: 'error', msg: x.name + ': ' + x.message }); } };`;
+const w = new Worker(URL.createObjectURL(new Blob([obrero], { type: 'text/javascript' })));
+w.onmessage = e => parent.postMessage(e.data, '*', e.data.bitmap ? [e.data.bitmap] : []);
+w.onerror = e => parent.postMessage({ tipo: 'error', msg: e.message || 'La escena no arrancó' }, '*');
+addEventListener('message', e => { if (e.source === parent) w.postMessage(e.data); });
+parent.postMessage({ tipo: 'cargo' }, '*');
+</script>
+</body>
+</html>

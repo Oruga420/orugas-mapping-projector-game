@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Salida al proyector</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100vw;height:100vh;display:block}p{position:fixed;inset:auto 0 24px;margin:0;text-align:center;color:#fff2e0;font:500 18px system-ui,sans-serif;pointer-events:none}:fullscreen{cursor:none}:fullscreen p{display:none}</style>
+</head>
+<body>
+<canvas id="lienzo"></canvas>
+<p>Lleva esta ventana al proyector y haz clic para pantalla completa</p>
+<script>
+const c = document.getElementById('lienzo'), p = document.querySelector('p');
+function medida() { const k = Math.min(devicePixelRatio, 1920 / innerWidth); c.width = Math.round(innerWidth * k); c.height = Math.round(innerHeight * k); p.hidden = !!document.fullscreenElement; }
+addEventListener('resize', medida); medida();
+onclick = () => document.fullscreenElement || document.documentElement.requestFullscreen().catch(() => {});
+</script>
+</body>
+</html>

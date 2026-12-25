@@ -1,0 +1,18 @@
+{
+  "name": "pared-viva",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Projection mapping con un agente Astra que ve tu pared, traza zonas y las pinta",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": "github:Oruga420/orugas-mapping-projector-game",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "preparar": "node preparar.mjs",
+    "start": "node servidor.mjs",
+    "remoto": "node servidor.mjs --remoto",
+    "test": "node --test pruebas/*.test.mjs"
+  }
+}
