@@ -46,3 +46,17 @@ La idea nació viendo [Mapshroom](https://mapshroom.dev), de Mirco Aurelio. Los 
 | Usarlo en tu casa, en una fiesta o para aprender | Sí |
 | Cambiarlo y compartir tu versión sin cobrar | Sí, con esta misma licencia y el aviso de autoría |
 | Venderlo, cobrar por instalarlo, o usarlo en eventos, negocios o productos comerciales | No. Pide una licencia comercial a [Oruga420](https://github.com/Oruga420) |
+
+## Avisos
+
+- **Sin garantía.** Se entrega tal cual. Quien lo usa asume los riesgos, como dice la sección "No Liability" de la licencia.
+- **Proyecto independiente.** No está afiliado ni respaldado por OpenAI, Higgsfield, Mapshroom, Google ni otros servicios que menciona. Sus nombres y marcas son de sus dueños.
+- **Tus cuentas, tus costos.** El proyecto no incluye llaves ni cuentas. Cada quien usa las suyas, paga sus créditos y cumple los términos de cada servicio.
+- **Cámara y privacidad.** La foto de la pared se manda a OpenAI, y a Higgsfield si generas a partir de ella. No captures a otras personas sin su permiso. Tus fotos y sesiones se quedan en `datos/`, que no se sube al repo.
+- **Luces.** Los patrones y destellos pueden afectar a personas con epilepsia fotosensible. No apuntes el proyector a los ojos, a la calle, a vehículos ni a aeronaves.
+- **Lo que proyectas es tu responsabilidad.** Usa imágenes que tengas derecho a usar y superficies donde tengas permiso.
+- **Contribuciones.** Si mandas un cambio, confirmas que es tuyo y aceptas que Oruga420 lo use en este proyecto con cualquier licencia, incluida una comercial.
+
+## Seguridad
+
+Nunca subas llaves, contraseñas ni archivos `.env`. `npm test` incluye una revisión que falla si encuentra una llave en el proyecto. Con `npm run remoto`, la dirección para el cel lleva una clave nueva en cada arranque: compártela solo con quien quieras que controle tu pared.

@@ -1,4 +1,17 @@
+# Tus fotos, sesiones y medios generados
 datos/
 taller/.codex/
+
+# Llaves y credenciales: nunca al repo
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+auth.json
+credentials*.json
+secrets.*
+
 node_modules/
 .DS_Store

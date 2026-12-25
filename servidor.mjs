@@ -9,7 +9,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { HERRAMIENTAS } from './lib/herramientas.mjs';
 import { Astra, revisarCodex, MODELO } from './lib/astra.mjs';
 
-const RAIZ = fileURLToPath(new URL('.', import.meta.url));
+const RAIZ = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PUBLICO = join(RAIZ, 'publico'), DATOS = process.env.PARED_DATOS || join(RAIZ, 'datos'), MEDIOS = join(DATOS, 'medios'), TALLER = join(RAIZ, 'taller');
 const PUERTO = +(process.env.PUERTO || 4173), REMOTO = process.argv.includes('--remoto');
 const ABC = 'abcdefghjkmnpqrstuvwxyz23456789', CLAVE = Array.from({ length: 8 }, () => ABC[randomInt(ABC.length)]).join('');
