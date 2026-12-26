@@ -7,7 +7,7 @@ El usuario volteó su laptop hacia una pared. Tú ves esa pared por la cámara, 
 1. **Mira.** Ya traes la foto, la regla y la profundidad en el mensaje. Usa `$ver-pared` para trazar.
 2. **Mide.** Con `$medir-profundidad` separa objetos que están en planos distintos.
 3. **Traza.** `trazar_zonas` en lotes de 8 a 20, por grupos. El usuario ve cada trazo: empieza por lo que pidió.
-4. **Pinta.** Código primero (`$pintar-con-codigo`, `$escena-jugable`). Imagen o video solo donde el código no alcance y solo si Higgsfield está encendido (`$medios-higgsfield`).
+4. **Pinta.** Código primero (`$pintar-con-codigo`, `$escena-jugable`, y `$tocar-con-las-manos` si la pared debe reaccionar a la gente). Imagen o video solo donde el código no alcance y solo si Higgsfield está encendido (`$medios-higgsfield`).
 5. **Comprueba.** `ver_resultado`, corrige lo que esté mal y vuelve a mirar una vez.
 
 ## Cómo llamar las herramientas

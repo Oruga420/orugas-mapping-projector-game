@@ -3,7 +3,7 @@
 import { centro, caja } from './geometria.js';
 
 export function datosDeZonas(zonas) {
-  const l = zonas.map(z => { const [cx, cy] = centro(z.puntos); return { id: z.id, etiqueta: z.etiqueta, grupo: z.grupo, puntos: z.puntos, cx, cy, caja: caja(z.puntos), z: z.z ?? .5 }; });
+  const l = zonas.map((z, n) => { const [cx, cy] = centro(z.puntos); return { n, id: z.id, etiqueta: z.etiqueta, grupo: z.grupo, puntos: z.puntos, cx, cy, caja: caja(z.puntos), z: z.z ?? .5 }; });
   // Repisas: junta zonas cuyo centro cae dentro de la altura de la fila.
   const filas = [];
   for (const z of [...l].sort((a, b) => a.cy - b.cy)) {
@@ -50,18 +50,19 @@ export class Escena {
   cambiarZonas(zonas) { this.d = datosDeZonas(zonas); this.f?.contentWindow?.postMessage({ tipo: 'zonas', ...this.d }, '*'); }
 
   // Un paso por cuadro. Devuelve la imagen a poner sobre las zonas, o null.
-  paso(zonas, teclas, raton) {
+  // manos: dónde anda cada mano. toques: cuánto tapa la mano cada zona, en el mismo orden que zonas.
+  paso(zonas, teclas, raton, manos = [], toques = []) {
     const ahora = performance.now(), t = (ahora - this.t0) / 1000, dt = Math.min(.05, (ahora - this.ult) / 1000);
     if (this.local) {
       const { cuadro, c, ctx, m } = this.local; this.d ??= datosDeZonas(zonas); this.ult = ahora;
       ctx.clearRect(0, 0, c.width, c.height);
-      try { cuadro(ctx, { t, dt, w: c.width, h: c.height, m, zonas: this.d.zonas, filas: this.d.filas.map(f => f.map(i => this.d.zonas[i])), teclas, raton, pintar: pintor(ctx), hud: s => this.alHud?.(s) }); }
+      try { cuadro(ctx, { t, dt, w: c.width, h: c.height, m, zonas: this.d.zonas, filas: this.d.filas.map(f => f.map(i => this.d.zonas[i])), teclas, raton, manos, toque: z => toques[z?.n] || 0, pintar: pintor(ctx), hud: s => this.alHud?.(s) }); }
       catch (e) { this.quitar(); this.alError?.(e.message); return null; }
       return c;
     }
     if (!this.f) return null;
     if (this.espera && ahora - this.espera > (this.lista ? 2000 : 6000)) { this.falla('La escena tardó más de 2 segundos en un cuadro y se detuvo. Revisa si hay un bucle sin fin.'); return null; }
-    if (this.lista && !this.espera) { this.espera = ahora; this.ult = ahora; this.f.contentWindow.postMessage({ tipo: 'paso', t, dt, teclas, raton }, '*'); }
+    if (this.lista && !this.espera) { this.espera = ahora; this.ult = ahora; this.f.contentWindow.postMessage({ tipo: 'paso', t, dt, teclas, raton, manos, toques }, '*'); }
     return this.imagen;
   }
 

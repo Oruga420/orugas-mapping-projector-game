@@ -16,6 +16,7 @@ description: Crear juegos y escenas interactivas en JavaScript que usan las zona
 | `filas` | las zonas acomodadas por repisa: arriba a abajo, izquierda a derecha |
 | `teclas` | `{izq, der, arr, aba, a, b}` en true mientras se presionan. También llegan del cel |
 | `raton` | `{x, y, abajo}` en pixeles de la foto |
+| `manos`, `toque(zona)` | manos frente a la pared. Ver `$tocar-con-las-manos` |
 | `pintar(zona, color, alfa)` | llena una zona completa: así cada libro es un pixel |
 | `hud(texto)` | una línea en la app y en el cel, no en la pared |
 

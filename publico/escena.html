@@ -14,7 +14,7 @@ const pintar = (z, color, alfa = 1) => { if (!z) return; ctx.globalAlpha = Math.
 const zonas = e => { d = { zonas: e.zonas, filas: e.filas.map(f => f.map(i => e.zonas[i])) }; };
 function paso(e) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, c.width, c.height);
-  cuadro(ctx, { t: e.t, dt: e.dt, w: c.width, h: c.height, m, zonas: d.zonas, filas: d.filas, teclas: e.teclas, raton: e.raton, pintar, hud: s => { hud = String(s).slice(0, 160); } });
+  cuadro(ctx, { t: e.t, dt: e.dt, w: c.width, h: c.height, m, zonas: d.zonas, filas: d.filas, teclas: e.teclas, raton: e.raton, manos: e.manos || [], toque: z => e.toques?.[z?.n] || 0, pintar, hud: s => { hud = String(s).slice(0, 160); } });
   const bitmap = c.transferToImageBitmap(); postMessage({ tipo: 'cuadro', bitmap, hud }, [bitmap]);
 }
 onmessage = ({ data: e }) => { try {

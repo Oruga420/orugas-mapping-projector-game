@@ -7,7 +7,7 @@
 <style>
 :root{color-scheme:dark;--fondo:#1a111f;--panel:#281a2f;--alza:#382642;--linea:#4d3858;--tinta:#fff2e0;--suave:#cdb8cb;--astra:#ff8128;--tu:#5aa7ff}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh}
-#pared{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;display:block;flex:none}
+#pared{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;display:block;flex:none;touch-action:none;user-select:none;-webkit-user-select:none}
 #mando{display:flex;gap:10px;padding:12px}button,select,label.b{font:600 16px/1 system-ui;color:var(--tinta);background:var(--alza);border:0;border-radius:10px;min-height:48px;padding:0 14px;display:grid;place-items:center;touch-action:manipulation}
 #mando button{flex:1;min-height:64px;touch-action:none;user-select:none;-webkit-user-select:none}#mando .a{flex:1.6;background:var(--astra);color:#241005;font-size:24px}svg{width:28px;height:28px;fill:currentColor}
 #charla{flex:1;overflow:auto;padding:0 14px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}#charla p{margin:0;white-space:pre-wrap}.yo{align-self:end;background:var(--tu);color:#06182e;border-radius:14px 14px 3px 14px;padding:8px 12px}.obra{color:var(--suave);font-size:14px}.error{background:#ff7b7b;color:#2a0808;border-radius:10px;padding:8px 12px}
@@ -28,6 +28,9 @@ const ve = e => { if (e.tipo === 'historia') { $('charla').replaceChildren(); e.
 const est = v => { ocupada = v; $('enviar').textContent = v ? 'Detener' : 'Enviar'; };
 new EventSource('eventos').onmessage = e => ve(JSON.parse(e.data));
 document.querySelectorAll('[data-t]').forEach(b => { const s = v => e => { e.preventDefault(); manda('tecla', { tecla: b.dataset.t, abajo: v }); }; b.onpointerdown = s(true); b.onpointerup = b.onpointercancel = s(false); b.oncontextmenu = e => e.preventDefault(); });
+// El dedo sobre la imagen en vivo cuenta como mano en las escenas que se tocan.
+let dedo = 0; const toca = v => e => { const c = $('pared'), r = c.getBoundingClientRect(), a = (c.naturalWidth || 16) / (c.naturalHeight || 9), w = Math.min(r.width, r.height * a), h = w / a, t = Date.now(); if (v && dedo && t - dedo < 45) return; if (!v && !dedo) return; dedo = v ? t : 0; manda('tecla', { tecla: 'toque', abajo: v, x: (e.clientX - r.x - (r.width - w) / 2) / w, y: (e.clientY - r.y - (r.height - h) / 2) / h }); };
+$('pared').draggable = false; $('pared').onpointerdown = toca(true); $('pared').onpointermove = e => { if (dedo) toca(true)(e); }; $('pared').onpointerup = $('pared').onpointercancel = $('pared').onpointerleave = toca(false);
 $('fotos').onchange = async e => { for (const f of e.target.files) { const b = await createImageBitmap(f), k = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); fotos.push({ nombre: f.name.replace(/\.\w+$/, ''), datos: c.toDataURL('image/jpeg', .88) }); } $('cuenta').textContent = fotos.length ? fotos.length + ' lista' + (fotos.length > 1 ? 's' : '') : 'Imagen'; e.target.value = ''; };
 document.forms[0].onsubmit = async e => { e.preventDefault(); if (ocupada) return manda('detener'); const t = $('texto').value.trim(); if (!t && !fotos.length) return; const r = await manda('prompt', { texto: t || 'Usa la imagen adjunta en la pared.', imagenes: fotos, modo: $('modo').value }); if (r.ok) { $('texto').value = ''; fotos = []; $('cuenta').textContent = 'Imagen'; } else pon('error', (await r.json()).error); };
 </script>

@@ -21,19 +21,25 @@ En Windows también puedes dar doble clic en `Iniciar Pared Viva.bat`. Si tu pro
 
 La guía completa, con cómo acomodar el proyector y qué hacer si algo falla, está en [`guia.html`](guia.html). Ábrela en el navegador.
 
+## Con las manos
+
+La pared puede reaccionar cuando pasas la mano: con **Romper con la mano** cada zona estalla y se vuelve a armar, y con **Abrir con la mano** cada una es una puertita. También puedes pedirle a Astra tu propia idea.
+
+No usa modelos ni descargas. La app aprende cómo se ve la pared con cada color del proyector y compara eso con lo que ve la cámara: lo que no coincide es tu mano o tu sombra. La imagen de la cámara no sale de tu laptop para esto. Funciona mejor con una lamparita prendida y sin mover la laptop.
+
 ## Dónde está cada cosa
 
 | Carpeta | Qué hay |
 |---|---|
 | `publico/` | La app: cámara, cursor, zonas, motor WebGL, salida al proyector, control desde el cel |
-| `publico/ejemplos/` | Shaders y el juego de invasores |
+| `publico/ejemplos/` | Shaders, el juego de invasores y las escenas que se tocan: romper y abrir |
 | `servidor.mjs`, `lib/` | Servidor local, herramientas MCP y Codex sin interfaz |
-| `taller/` | Lo único que ve Astra: sus instrucciones y cinco skills |
-| `pruebas/` | `npm test`: geometría, escaneo del proyector, imán a bordes y profundidad |
+| `taller/` | Lo único que ve Astra: sus instrucciones y seis skills |
+| `pruebas/` | `npm test`: geometría, escaneo del proyector, imán a bordes, profundidad, juego y manos |
 
 ## Estado
 
-El circuito completo se probó con el CLI real de Codex, un modelo simulado y una cámara falsa. Falta probarlo con Astra, Higgsfield y un proyector de verdad. La profundidad usa Depth Anything V2, que se descarga la primera vez.
+El circuito completo se probó con el CLI real de Codex, un modelo simulado y una cámara falsa. Las manos se probaron con una simulación de luz, ruido, exposición automática y retraso, no con una mano real. Falta probarlo con Astra, Higgsfield y un proyector de verdad. La profundidad usa Depth Anything V2, que se descarga la primera vez.
 
 Con "Solo código" no gasta créditos de Higgsfield. Si eliges imágenes o video, Astra los gasta sin preguntar en cada uno.
 

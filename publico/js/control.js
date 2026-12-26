@@ -4,6 +4,7 @@ import { Motor } from './motor.js';
 import { Escena } from './escena.js';
 import { medir, planos, MODELOS } from './profundidad.js';
 import { paredDemo, guion, PEDIDO } from './demo.js';
+import { Manos, reducir, reducirConMargen, dibujarMosaico, leerMosaico, toqueDePunta, FOTOS_COLOR } from './manos.js';
 
 const $ = id => document.getElementById(id), vista = $('vista'), capa = $('capa'), xv = vista.getContext('2d'), xc = capa.getContext('2d');
 const duerme = ms => new Promise(r => setTimeout(r, ms));
@@ -113,14 +114,70 @@ async function pintar(a) {
   if (c) ver('luz'); cambio(); return l;
 }
 async function ponerEscena(a) {
-  E.fallo = null; if (a.quitar) { escena.quitar(); E.escena = null; mando(); guardar(); return; }
+  E.fallo = null; if (a.quitar) { escena.quitar(); E.escena = null; mando(); if (S.sola) sentir(false); guardar(); return; }
   const codigo = a.codigo || (a.ejemplo && (await (await fetch(`ejemplos/${a.ejemplo}.js`)).text()).replace(/^export .*$/m, '')); if (!codigo) throw new Error('Falta codigo o ejemplo');
-  E.escena = { codigo, grupo: a.grupo || null, nombre: a.nombre || a.ejemplo || 'Escena' }; const l = enEscena(); if (!l.length) { E.escena = null; throw new Error('No hay zonas para la escena'); }
+  E.escena = { codigo, grupo: a.grupo || null, nombre: a.nombre || a.ejemplo || 'Escena', manos: /\bmanos\b|\btoque\s*\(/.test(codigo) }; const l = enEscena(); if (!l.length) { E.escena = null; throw new Error('No hay zonas para la escena'); }
   try { E.modo === 'demo' ? await escena.directa(a.ejemplo, E.cam.w, E.cam.h) : await escena.aislada(codigo, E.cam.w, E.cam.h, l); } catch (e) { E.escena = null; throw e; }
-  ver('luz'); mando(); guardar();
+  ver('luz'); mando(); guardar(); S.dedos.clear();
+  if (E.escena.manos ? !S.on : S.sola) { sentir(E.escena.manos); S.sola = E.escena.manos; }   // la escena usa las manos: se prenden solas
 }
 const enEscena = () => E.escena ? E.zonas.filter(z => !E.escena.grupo || z.grupo === E.escena.grupo) : [];
-function mando() { $('mando').hidden = !E.escena; }
+function mando() { $('mando').hidden = !E.escena || !/\bteclas\b/.test(E.escena.codigo); }
+
+// ---------- Manos ----------
+// S.dedos son las manos que no ve la cámara: el mouse, el dedo en esta pantalla o en el cel.
+const S = { on: false, sola: false, m: null, aprende: false, corre: false, ultima: 0, vista: 0, lleno: 0, aprendio: 0, dedos: new Map() };
+const medidasManos = () => [384, Math.round(96 * E.cam.h / E.cam.w) * 4];
+function leerCamara() {
+  const [w, h] = medidasManos(); if (S.c?.height !== h) { S.c = lienzo(w, h); S.x = S.c.getContext('2d', { willReadFrequently: true }); }
+  S.x.drawImage(E.video, 0, 0, w, h); return reducir(S.x.getImageData(0, 0, w, h).data, w, h);
+}
+async function sentir(v) {
+  if (E.modo === 'demo') return; S.on = v; S.sola = false; $('b-manos').setAttribute('aria-pressed', v); if (!v) { S.m = null; fijarCamara(false); return; }
+  if (!E.video) return linea('obra', 'Enciende la cámara para usar las manos. Mientras, el mouse o el dedo en el cel cuentan como mano.');
+  await aprenderPared();
+}
+// Si la webcam lo permite, fija su exposición y la baja hasta que el proyector prendido ya no la queme.
+async function fijarCamara(si) {
+  const tr = E.video?.srcObject?.getVideoTracks?.()[0], c = tr?.getCapabilities?.() || {}; if (!c.exposureMode?.includes('manual') || !(c.exposureTime?.max > 0)) return;
+  const pon = o => tr.applyConstraints({ advanced: [o] }).then(() => true, () => false); if (!si) { await pon({ exposureMode: 'continuous' }); return; }
+  let t = tr.getSettings().exposureTime || c.exposureTime.max / 8; E.salida = 'blanco'; await duerme(Math.max(300, E.retraso + 200));
+  for (let n = 0; n < 7; n++) { if (!await pon({ exposureMode: 'manual', exposureTime: t })) return; await duerme(E.retraso + 260); await cuadroCamara(E.video); const l = leerCamara(); let q = 0; for (const v of l) if (v > .85) q++; if (q < l.length * .01 || t <= c.exposureTime.min) break; t = Math.max(c.exposureTime.min, t / 1.6); }
+}
+// Mira cómo se ve la pared con cada color del proyector. Sin proyector le basta con cómo se ve ahora.
+async function aprenderPared() {
+  if (!E.video || S.aprende || E.midiendo) return; const con = viva(); if (con && !E.calce) return linea('obra', 'Para usar las manos primero hay que escanear la pared.');
+  S.aprende = true; const [w, h] = medidasManos(), W = w / 4, H = h / 4, m = new Manos(W, H), v = E.video, antes = E.salida;
+  try {
+    progreso('Aprendiendo los colores de la pared. Quita las manos un momento');
+    if (con) {
+      await fijarCamara(true); const fotos = []; for (let n = 0; n < FOTOS_COLOR; n++) { E.salida = { mosaico: n }; await duerme(Math.max(170, E.retraso + 120)); await cuadroCamara(v); await cuadroCamara(v); fotos.push(leerCamara()); }
+      const { A, D } = leerMosaico(fotos, W, H, (a, b) => { const q = G.aplicar(E.calce.H, [a * E.cam.w, b * E.cam.h]); return [q[0] / E.calce.W, q[1] / E.calce.H_]; }); m.aprender(A, D);
+    } else { const s = new Float32Array(W * H * 3); for (let n = 0; n < 12; n++) { await cuadroCamara(v); leerCamara().forEach((q, i) => s[i] += q / 12); } m.aprender(s); }
+    S.m = m; S.aprendio = performance.now(); S.lleno = 0;
+  } finally { E.salida = con ? 'luz' : antes; S.aprende = false; progreso(''); }
+  if (S.on && !S.corre) rondaManos();
+}
+function rondaManos() {
+  S.corre = true; const paso = () => {
+    if (!S.on || !S.m || !E.video) { S.corre = false; return; }
+    const t = performance.now(); if (!S.aprende && !E.midiendo && E.salida === 'luz' && !(viva() && cursor.ve && $('trazo-pared').checked) && t - S.aprendio > E.retraso + 250 && S.m.mira(t, leerCamara(), viva() ? E.retraso : 0)) {
+      S.vista = t; if (S.m.area < .5) S.lleno = 0; else if (!S.lleno) S.lleno = t; else if (t - S.lleno > 4000 && t - S.aprendio > 20000) { linea('obra', 'Cambió la luz del cuarto o se movió la cámara. Aprendo la pared otra vez.'); aprenderPared(); }
+    }
+    cuadroCamara(E.video).then(paso);
+  }; paso();
+}
+function recordarLuz(op) {
+  const t = performance.now(); if (!S.on || !S.m || S.aprende || E.salida !== 'luz' || t - S.ultima < 30) return; S.ultima = t; const [w, h] = medidasManos();
+  S.m.proyecta(t, viva() && motor ? reducirConMargen(motor.leer(E.zonas, { ...op, ancho: w, alto: h, calce: calceVista }), w, h, { voltear: true, brillo: E.brillo }) : null);
+}
+const verMano = () => S.on && S.m && performance.now() - S.vista < 500;
+function dedo(id, p, r) { const t = performance.now(), d = S.dedos.get(id); if (!d) return S.dedos.set(id, { de: p, a: p, r, t, vx: 0, vy: 0 }); const dt = Math.max(.008, (t - d.t) / 1000), k = Math.min(1, dt * 14); d.vx += ((p[0] - d.a[0]) / dt - d.vx) * k; d.vy += ((p[1] - d.a[1]) / dt - d.vy) * k; d.a = p; d.t = t; }
+function manosAhora(l) {
+  const { w, h } = E.cam, ve = verMano(), D = [...S.dedos.values()], t = performance.now(); for (const d of D) if (t - d.t > 120) d.vx = d.vy = 0;
+  const manos = [...(ve ? S.m.vistas.map(q => ({ x: q.x * w, y: q.y * h, r: q.r * w, vx: q.vx * w, vy: q.vy * h })) : []), ...D.map(d => ({ x: d.a[0], y: d.a[1], r: d.r, vx: d.vx, vy: d.vy }))];
+  const toques = l.map(z => D.reduce((m, d) => Math.max(m, toqueDePunta(z, d.de, d.a, d.r)), ve ? S.m.toque(z, w, h) : 0)); for (const d of D) d.de = d.a; return [manos, toques];
+}
 
 // ---------- Dibujo de cada cuadro ----------
 const t0 = performance.now(), fx = lienzo(1280, 720), xf = fx.getContext('2d'), halo = lienzo(96, 54), xh = halo.getContext('2d');
@@ -133,8 +190,8 @@ function calceSalida(z) {
 function cuadro() {
   requestAnimationFrame(cuadro); if (!E.foto) return;
   const { w, h } = E.cam, t = (performance.now() - t0) / 1000;
-  const l = enEscena(), im = E.escena && escena.paso(l, E.teclas, { x: E.raton[0] * w, y: E.raton[1] * h, abajo: E.abajo }); motor?.ponerEscena(im || null);
-  const op = { t, foto: E.cam, raton: E.raton, enEscena: z => !E.escena?.grupo || z.grupo === E.escena.grupo };
+  const l = enEscena(), im = E.escena && escena.paso(l, E.teclas, { x: E.raton[0] * w, y: E.raton[1] * h, abajo: E.abajo }, ...(E.escena.manos ? manosAhora(l) : [])); motor?.ponerEscena(im || null);
+  const op = { t, foto: E.cam, raton: E.raton, enEscena: z => !E.escena?.grupo || z.grupo === E.escena.grupo }; recordarLuz(op);
 
   const base = E.video && E.modo !== 'demo' && E.video.readyState >= 2 && !E.fija ? E.video : E.foto;
   xv.globalCompositeOperation = 'source-over'; xv.drawImage(base, 0, 0, w, h);
@@ -168,6 +225,7 @@ function dibujarCapa(x, mapa, k, propia) {
     via(z.puntos, z); x.closePath(); x.lineWidth = (s ? (E.sel.size > 1 && enLuz ? 1 : 3) : 1.6) * k; x.strokeStyle = s ? '#fff2e0' : c; x.globalAlpha = s && E.sel.size > 1 && enLuz ? .45 : 1; x.stroke(); x.globalAlpha = 1;
     if (s && E.sel.size === 1) for (const p of z.puntos) { const q = mapa(p, z); x.fillStyle = '#fff2e0'; x.fillRect(q[0] - 5 * k, q[1] - 5 * k, 10 * k, 10 * k); x.fillStyle = '#1a111f'; x.fillRect(q[0] - 2.5 * k, q[1] - 2.5 * k, 5 * k, 5 * k); }
   }
+  if (propia && verMano()) for (const q of S.m.vistas) { x.beginPath(); x.arc(q.x * E.cam.w, q.y * E.cam.h, Math.max(14 * k, q.r * E.cam.w * .5), 0, 7); x.strokeStyle = '#4fd1a5'; x.lineWidth = 3 * k; x.stroke(); }
   if (E.dibujo && propia) { via([...E.dibujo, E.puntero || E.dibujo.at(-1)]); x.strokeStyle = '#5aa7ff'; x.lineWidth = 2.5 * k; x.stroke(); for (const p of E.dibujo) { x.fillStyle = '#5aa7ff'; x.fillRect(p[0] - 4 * k, p[1] - 4 * k, 8 * k, 8 * k); } }
   if (E.cuatro && propia) E.cuatro.cam.forEach((p, i) => { x.fillStyle = '#5aa7ff'; x.beginPath(); x.arc(p[0], p[1], 7 * k, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = `700 ${16 * k}px sans-serif`; x.fillText(i + 1, p[0] + 10 * k, p[1] - 8 * k); });
   if (cursor.ve && cursor.apaga && ahora > cursor.apaga && !E.ocupada) cursor.ve = false;
@@ -235,6 +293,7 @@ function salidaCuadro(op) {
     if (motor) { const s = Math.min(1, 1920 / W, 1080 / H), a = W * s | 0, b = H * s | 0; motor.dibujar(E.zonas, { ...op, ancho: a, alto: b, calce: calceSalida }); x.globalAlpha = E.brillo; x.drawImage(motor.canvas, 0, 0, a, b, 0, 0, W, H); x.globalAlpha = 1; }
     if ($('trazo-pared').checked && cursor.ve) dibujarCapa(x, (p, z) => { const q = G.aplicar(z ? calceSalida(z) : E.calce ? G.mul3([1 / E.calce.W, 0, 0, 0, 1 / E.calce.H_, 0, 0, 0, 1], E.calce.H) : calceVista(), p); return [q[0] * W, q[1] * H]; }, W / 1000, false);
   } else if (m.eje) G.dibujarPatron(x, W, H, m);
+  else if (m.mosaico !== undefined) dibujarMosaico(x, W, H, m.mosaico);
   else if (m === 'cruces' && E.cuatro) { const [u, v] = CRUCES[E.cuatro.cam.length] || [.5, .5], r = W * .03; x.strokeStyle = '#fff'; x.lineWidth = W / 300; x.beginPath(); x.moveTo(u * W - r, v * H); x.lineTo(u * W + r, v * H); x.moveTo(u * W, v * H - r); x.lineTo(u * W, v * H + r); x.stroke(); x.beginPath(); x.arc(u * W, v * H, r * .6, 0, 7); x.stroke(); }
 }
 const cuadroCamara = v => new Promise(r => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(r) : setTimeout(r, 50));
@@ -255,6 +314,7 @@ async function escanear() {
     if (!mejor) throw new Error('La cámara no alcanzó a leer las franjas. Baja la luz del cuarto, revisa que el proyector apunte a lo que ve la cámara, o usa los 4 puntos.');
     const { r, pares } = mejor; E.calce = { H: r.H, W, H_: H, pares, error: r.error, retraso: E.retraso }; luz('proy', 'si'); $('proy-info').textContent = `Calce listo con ${pares.length} puntos. Error típico: ${r.error.toFixed(1)} pixeles del proyector. Retraso medido: unos ${E.retraso} ms.`; guardar();
   } catch (e) { luz('proy', E.calce ? 'si' : 'va'); linea('error', e.message); } finally { E.salida = 'luz'; E.midiendo = false; progreso(''); }
+  if (S.on && E.calce) aprenderPared();
 }
 function calzarCuatro() {
   if (!E.sal) return linea('error', 'Primero abre la salida y llévala al proyector.');
@@ -335,7 +395,7 @@ function evento(e, vieja) {
   else if (e.tipo === 'fin') { for (const k of [...abiertas.keys()]) cerrar(k); ocupar(false); if (e.error) linea('error', e.error); else if (e.cortado) linea('obra', 'Detenido'); cursor.apaga = performance.now() + 800; }
   else if (vieja) return;
   else if (e.tipo === 'remotos') E.remotos = e.n;
-  else if (e.tipo === 'tecla') tecla(e.tecla, e.abajo);
+  else if (e.tipo === 'tecla') { if (e.tecla !== 'toque') tecla(e.tecla, e.abajo); else if (!e.abajo) S.dedos.delete('cel'); else if (E.escena?.manos && e.x >= 0 && e.y >= 0 && e.x <= 1 && e.y <= 1) dedo('cel', [e.x * E.cam.w, e.y * E.cam.h], 30); }
   else if (e.tipo === 'prompt-remoto') { if (['codigo', 'imagen', 'video'].includes(e.modo)) $('modo').value = e.modo; enviar(e.texto, e.imagenes); }
   else if (e.tipo === 'pedido') (async () => { let r; try { if (!Object.hasOwn(acciones, e.accion)) throw new Error('Acción desconocida'); r = { id: e.id, valor: await acciones[e.accion](e.args || {}) }; } catch (x) { r = { id: e.id, error: x.message || String(x) }; } manda('/api/respuesta', r); })();
 }
@@ -368,7 +428,7 @@ function cambio() { E.sel = new Set([...E.sel].filter(i => E.zonas.some(z => z.i
 const lugar = e => { const r = capa.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * E.cam.w, (e.clientY - r.top) / r.height * E.cam.h]; };
 let arrastre = null;
 capa.addEventListener('pointerdown', e => {
-  if (!E.foto) return; const p = lugar(e), k = E.cam.w / capa.clientWidth; E.abajo = true;
+  if (!E.foto) return; const p = lugar(e), k = E.cam.w / capa.clientWidth; E.abajo = true; if (tocaEscena()) { S.dedos.delete(e.pointerId); dedo(e.pointerId, p, e.pointerType === 'touch' ? 34 : 22); }
   if (E.cuatro) return clicCuatro(p);
   if (E.dibujo) { if (E.dibujo.length > 2 && Math.hypot(p[0] - E.dibujo[0][0], p[1] - E.dibujo[0][1]) < 14 * k) return cerrarDibujo(); E.dibujo.push(p); return; }
   const una = E.sel.size === 1 && E.zonas.find(z => E.sel.has(z.id)), i = una ? una.puntos.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < (e.pointerType === 'touch' ? 22 : 12) * k) : -1;
@@ -379,12 +439,14 @@ capa.addEventListener('pointerdown', e => {
   pintarGrupos(); detalle();
 });
 capa.addEventListener('pointermove', e => {
-  if (!E.foto) return; const p = lugar(e); E.raton = [p[0] / E.cam.w, p[1] / E.cam.h]; E.puntero = p; if (!arrastre) return;
+  if (!E.foto) return; const p = lugar(e); E.raton = [p[0] / E.cam.w, p[1] / E.cam.h]; E.puntero = p; if (tocaEscena() && (E.abajo || (E.modo === 'demo' && e.pointerType === 'mouse'))) dedo(e.pointerId, p, e.pointerType === 'touch' ? 34 : 22); if (!arrastre) return;
   const q = [+Math.min(E.cam.w, Math.max(0, p[0])).toFixed(1), +Math.min(E.cam.h, Math.max(0, p[1])).toFixed(1)];
   if (arrastre.i >= 0) arrastre.z.puntos = arrastre.z.puntos.map((v, i) => i === arrastre.i ? q : v);
   else { const dx = p[0] - arrastre.de[0], dy = p[1] - arrastre.de[1]; if (!arrastre.va && Math.hypot(dx, dy) < 4) return; if (!arrastre.va) { recordar(); arrastre.va = true; } arrastre.z.puntos = arrastre.puntos.map(([a, b]) => [a + dx, b + dy]); }
 });
-addEventListener('pointerup', () => { E.abajo = false; if (arrastre) { if (arrastre.i >= 0 || arrastre.va) { prof(arrastre.z); cambio(); } arrastre = null; } });
+const tocaEscena = () => E.escena?.manos && E.ver === 'luz' && !E.sel.size;
+for (const ev of ['pointerleave', 'pointercancel']) capa.addEventListener(ev, e => S.dedos.delete(e.pointerId));
+addEventListener('pointerup', e => { E.abajo = false; if (e.pointerType !== 'mouse' || E.modo !== 'demo') S.dedos.delete(e.pointerId); if (arrastre) { if (arrastre.i >= 0 || arrastre.va) { prof(arrastre.z); cambio(); } arrastre = null; } });
 capa.addEventListener('dblclick', () => { if (E.dibujo?.length > 3) { E.dibujo.pop(); cerrarDibujo(); } });
 function modoDibujo(v) { E.dibujo = v ? [] : null; $('b-dibujar').setAttribute('aria-pressed', !!v); capa.style.cursor = v ? 'crosshair' : ''; progreso(v ? 'Marca las esquinas. Cierra en el primer punto o con Enter.' : ''); if (v) { E.sel.clear(); ver('foto'); detalle(); } }
 function cerrarDibujo() { if (!E.dibujo || E.dibujo.length < 3) return; recordar(); let n = 1; while (E.zonas.some(z => z.id === 'mia-' + n)) n++; const z = { id: 'mia-' + n, etiqueta: 'Zona ' + n, grupo: 'mias', puntos: E.dibujo.map(p => p.map(v => +v.toFixed(1))), contenido: null, nace: performance.now() }; prof(z); E.zonas.push(z); E.sel = new Set([z.id]); modoDibujo(false); cambio(); }
@@ -427,7 +489,7 @@ document.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => ver(b.dat
 document.querySelector('#m-proy summary').addEventListener('click', prepararSalida);
 // Si la ventana ya está en el proyector y le falta la pantalla completa, el siguiente clic o tecla en la app se la da.
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, e => { if (E.falta && viva() && e.key !== 'Escape') { E.falta = false; completa(E.sal.win); } }, true);
-for (const [id, f] of Object.entries({ 'b-camara': encenderCamara, 'v-camara': encenderCamara, 'b-foto': tomarFoto, 'b-salida': abrirSalida, 'b-escanear': escanear, 'b-cuatro': calzarCuatro, 'b-dibujar': () => modoDibujo(!E.dibujo), 'b-deshacer': deshacer, 'b-borrar': borrarSel, 'b-medir': () => { E.mapa = null; ver('prof'); }, 'b-lineas': () => { E.lineas = !E.lineas; $('b-lineas').setAttribute('aria-pressed', E.lineas); }, 'b-oscura': () => { $('negro').hidden = false; $('negro').focus(); document.documentElement.requestFullscreen?.().catch(() => { }); } })) $(id).onclick = f;
+for (const [id, f] of Object.entries({ 'b-camara': encenderCamara, 'v-camara': encenderCamara, 'b-foto': tomarFoto, 'b-salida': abrirSalida, 'b-escanear': escanear, 'b-cuatro': calzarCuatro, 'b-dibujar': () => modoDibujo(!E.dibujo), 'b-deshacer': deshacer, 'b-borrar': borrarSel, 'b-medir': () => { E.mapa = null; ver('prof'); }, 'b-lineas': () => { E.lineas = !E.lineas; $('b-lineas').setAttribute('aria-pressed', E.lineas); }, 'b-manos': () => sentir(!S.on), 'b-oscura': () => { $('negro').hidden = false; $('negro').focus(); document.documentElement.requestFullscreen?.().catch(() => { }); } })) $(id).onclick = f;
 $('camara').onchange = encenderCamara; $('modelo-prof').onchange = () => { E.mapa = null; luz('prof'); }; $('brillo').oninput = e => E.brillo = +e.target.value;
 $('v-foto').onchange = e => e.target.files[0] && fotoDeArchivo(e.target.files[0]); $('imagenes').onchange = e => { adjuntar(e.target.files); e.target.value = ''; };
 $('modo').onchange = () => $('gasto').hidden = $('modo').value === 'codigo' || E.modo === 'demo';
@@ -456,15 +518,19 @@ let pase = 0;
 const app = { get demo() { return E.demo; }, get quieto() { return E.quieto; }, usuario, dice, obra, ver, trazar, pintar, escena: ponerEscena };
 async function correrDemo() {
   const n = ++pase; $('charla').replaceChildren(); escena.quitar(); E.escena = null; mando(); E.zonas = []; E.sel.clear(); E.hist = []; $('b-deshacer').disabled = true; pintarGrupos(); detalle(); ver('foto'); ocupar(true); cursor.x = 900; cursor.y = 560;
-  try { await guion(app, () => n === pase); } catch (e) { linea('error', e.message); } if (n === pase) { ocupar(false); cursor.apaga = performance.now() + 900; }
+  // Si el usuario pide otra cosa a medio guion, lo que quede pendiente ya no toca la pared.
+  const suyo = new Proxy(app, { get: (o, k) => typeof o[k] === 'function' ? (...a) => n === pase ? o[k](...a) : k === 'obra' ? () => { } : undefined : o[k] });
+  try { await guion(suyo, () => n === pase); } catch (e) { linea('error', e.message); } if (n === pase) { ocupar(false); cursor.apaga = performance.now() + 900; }
 }
 function pararDemo() { pase++; ocupar(false); linea('obra', 'Detenido'); }
-const RAPIDOS = [['Arcade', 'arcade|juego|jugar|game|pixel'], ['Espiral', 'espiral|spiral|psico'], ['Luz sobre relieve', 'relieve|luz|profund|3d|volumen'], ['Lluvia', 'lluvia|rain|agua|matrix'], ['Contornos', 'contorno|borde|linea|línea|neon|neón']];
+const RAPIDOS = [['Romper', 'romp|quiebr|estall|vidrio|mano', 'escena', 'romper'], ['Abrir', 'abr[ei]|puert|asom', 'escena', 'abrir'], ['Arcade', 'arcade|juego|jugar|game|pixel', 'escena', 'invasion'], ['Espiral', 'espiral|spiral|psico', 'glsl', 'espiral'], ['Luz sobre relieve', 'relieve|luz|profund|3d|volumen', 'glsl', 'relieve'], ['Lluvia', 'lluvia|rain|agua|matrix', 'glsl', 'lluvia'], ['Contornos', 'contorno|borde|linea|línea|neon|neón', 'glsl', 'contorno']];
+const AL_PONER = { invasion: 'El juego está en los libros. Presiona A para empezar.', romper: 'Pasa el dedo o el mouse por los libros: se rompen, caen y luego se arman solos. En tu pared lo haces con la mano.', abrir: 'Pasa el dedo o el mouse por los libros: cada uno es una puertita y alguien se asoma a verte. En tu pared lo haces con la mano.' };
+const alaPared = () => { if (innerWidth <= 940) $('obra').scrollIntoView({ block: 'start', behavior: E.quieto ? 'auto' : 'smooth' }); };
 async function demoPide(t) {
   usuario(t); if (!E.zonas.length) { E.zonas = E.demo.zonas.map(z => ({ ...z, puntos: z.puntos.map(p => [...p]), contenido: null })); E.zonas.forEach(prof); cambio(); }
-  const k = RAPIDOS.findIndex(([, r]) => new RegExp(r, 'i').test(t)); if (k < 0) return dice('En esta demo solo sé hacer el arcade, la espiral, la luz sobre relieve, la lluvia y los contornos. En tu laptop, Astra escribe el código para lo que le pidas.');
-  const g = E.sel.size ? { ids: [...E.sel] } : {}; if (!k) { await ponerEscena({ ejemplo: 'invasion', grupo: 'libros' }); return dice('El juego está en los libros. Presiona A para empezar.'); }
-  if (!E.sel.size) await ponerEscena({ quitar: true }); await pintar({ ...g, tipo: 'glsl', ejemplo: ['', 'espiral', 'relieve', 'lluvia', 'contorno'][k] }); dice('Listo. Toca un grupo de zonas para mover sus controles.');
+  const k = RAPIDOS.findIndex(([, r]) => new RegExp(r, 'i').test(t)); if (k < 0) return dice('En esta demo solo sé romper y abrir con la mano, el arcade, la espiral, la luz sobre relieve, la lluvia y los contornos. En tu laptop, Astra escribe el código para lo que le pidas.');
+  const [, , tipo, ejemplo] = RAPIDOS[k], g = E.sel.size ? { ids: [...E.sel] } : {}; if (tipo === 'escena') { E.sel.clear(); pintarGrupos(); detalle(); await ponerEscena({ ejemplo, grupo: 'libros' }); alaPared(); return dice(AL_PONER[ejemplo]); }
+  if (!E.sel.size) await ponerEscena({ quitar: true }); await pintar({ ...g, tipo, ejemplo }); dice('Listo. Toca un grupo de zonas para mover sus controles.');
 }
 
 async function arrancar() {
@@ -473,15 +539,17 @@ async function arrancar() {
   if (est) {
     $('vacio').hidden = false; await recuperar(); new EventSource('/api/eventos').onmessage = e => evento(JSON.parse(e.data));
     const pon = t => { $('texto').value = t; $('texto').focus(); };
-    $('ideas').replaceChildren(...[['Librero arcade', PEDIDO], ['Luz sobre relieve', 'Traza los volúmenes de la pared y haz que una luz cálida los recorra siguiendo la profundidad.'], ['Vestir un cuadro', 'Traza el cuadro y pon ahí la imagen que adjunto, animada con código.']].map(([n, t]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => pon(t); return b; }));
+    // Romper y abrir ya vienen hechas: si hay zonas, corren sin gastar un turno de Astra.
+    const directo = (ejemplo, t) => async () => { if (!E.zonas.length) return pon(t); E.sel.clear(); pintarGrupos(); detalle(); const n = grupos().map(g => [E.zonas.filter(z => z.grupo === g).length, g]).sort((a, b) => b[0] - a[0])[0]; await ponerEscena({ ejemplo, grupo: n[0] > 3 ? n[1] : undefined }).catch(e => linea('error', e.message)); };
+    $('ideas').replaceChildren(...[['Romper con la mano', directo('romper', 'Traza por separado todo lo que veas en la pared y ponle la escena de romper con la mano.')], ['Abrir con la mano', directo('abrir', 'Traza por separado todo lo que veas en la pared y ponle la escena de abrir con la mano.')], ['Librero arcade', PEDIDO], ['Luz sobre relieve', 'Traza los volúmenes de la pared y haz que una luz cálida los recorra siguiendo la profundidad.'], ['Vestir un cuadro', 'Traza el cuadro y pon ahí la imagen que adjunto, animada con código.']].map(([n, t]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = typeof t === 'function' ? t : () => pon(t); return b; }));
     if (!est.listo) linea('error', est.motivo); if (est.remoto.length) linea('obra', 'Control desde el cel: ' + est.remoto.join('  o  '));
     $('camara').onfocus = async () => { const d = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); if (d.length && d[0].label && $('camara').length !== d.length) $('camara').replaceChildren(...d.map(k => new Option(k.label, k.deviceId))); };
   } else {
-    E.demo = paredDemo(); ponerFoto(E.demo.canvas, 1280, 720); E.mapa = E.demo.mapa; motor?.ponerMapa(E.mapa.canvas); $('aviso-demo').hidden = false; $('b-repetir').onclick = correrDemo; $('modo').hidden = $('esfuerzo').hidden = true; document.querySelector('.pie .icono').hidden = true; $('texto').rows = 2; $('texto').placeholder = 'Pide otro efecto para la pared';
+    E.demo = paredDemo(); ponerFoto(E.demo.canvas, 1280, 720); E.mapa = E.demo.mapa; motor?.ponerMapa(E.mapa.canvas); $('aviso-demo').hidden = false; $('b-repetir').onclick = correrDemo; $('b-manos').hidden = true; $('modo').hidden = $('esfuerzo').hidden = true; document.querySelector('.pie .icono').hidden = true; $('texto').rows = 2; $('texto').placeholder = 'Pide otro efecto para la pared';
     $('ideas').replaceChildren(...RAPIDOS.map(([n]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => { pase++; ocupar(false); demoPide(n); }; return b; })); correrDemo();
   }
   cuadro();
 }
 // Para pruebas automáticas.
-window.pared = { E, acciones, trazar, pintar, ponerEscena, ponerFoto, tecla, medirProfundidad };
+window.pared = { E, S, sentir, acciones, trazar, pintar, ponerEscena, ponerFoto, tecla, medirProfundidad };
 arrancar();

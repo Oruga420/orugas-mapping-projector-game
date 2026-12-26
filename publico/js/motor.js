@@ -107,6 +107,11 @@ export class Motor {
     this.medios.set(url, m); return m;
   }
 
+  // La luz de las zonas vista desde la cámara, en chico y de cabeza. La usa la detección de manos.
+  leer(zonas, op) {
+    const { gl } = this, { ancho: w, alto: h } = op; if (this.lectura?.length !== w * h * 4) this.lectura = new Uint8Array(w * h * 4);
+    this.dibujar(zonas, op); gl.readPixels(0, this.canvas.height - h, w, h, gl.RGBA, gl.UNSIGNED_BYTE, this.lectura); return this.lectura;
+  }
   ponerMapa(canvas) { this.#subir(this.mapa, canvas, false); }
   ponerEscena(fuente) { this.hayEscena = !!fuente; if (fuente) this.#subir(this.escena, fuente, false); }
 

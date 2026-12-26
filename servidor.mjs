@@ -138,7 +138,7 @@ const servidor = createServer(async (req, res) => {
       if (r[2] === '/eventos') return escuchar(req, res, 'remoto');
       if (r[2] === '/cuadro.jpg') { if (!cuadro) return res.writeHead(204).end(); res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }); return res.end(cuadro); }
       if (req.method === 'POST' && r[2] === '/prompt') { const b = JSON.parse(await cuerpo(req)); const e = estacion(); if (!e) return json(res, { error: 'Abre la página en la laptop' }, 409); if (astra.ocupada) return json(res, { error: 'Astra todavía está trabajando' }, 409); mandar(e, { tipo: 'prompt-remoto', texto: String(b.texto || ''), imagenes: b.imagenes || [], modo: b.modo }); return json(res, { ok: true }); }
-      if (req.method === 'POST' && r[2] === '/tecla') { const e = estacion(); if (e) mandar(e, { tipo: 'tecla', ...JSON.parse(await cuerpo(req, 1000)) }); return json(res, { ok: true }); }
+      if (req.method === 'POST' && r[2] === '/tecla') { const e = estacion(); if (e) mandar(e, { ...JSON.parse(await cuerpo(req, 1000)), tipo: 'tecla' }); return json(res, { ok: true }); }
       if (req.method === 'POST' && r[2] === '/detener') { astra.parar(); return json(res, { ok: true }); }
       return json(res, { error: 'No existe' }, 404);
     }
