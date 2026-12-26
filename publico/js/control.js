@@ -386,8 +386,10 @@ function modoDibujo(v) { E.dibujo = v ? [] : null; $('b-dibujar').setAttribute('
 function cerrarDibujo() { if (!E.dibujo || E.dibujo.length < 3) return; recordar(); let n = 1; while (E.zonas.some(z => z.id === 'mia-' + n)) n++; const z = { id: 'mia-' + n, etiqueta: 'Zona ' + n, grupo: 'mias', puntos: E.dibujo.map(p => p.map(v => +v.toFixed(1))), contenido: null, nace: performance.now() }; prof(z); E.zonas.push(z); E.sel = new Set([z.id]); modoDibujo(false); cambio(); }
 function borrarSel() { if (!E.sel.size) return; recordar(); E.zonas = E.zonas.filter(z => !E.sel.has(z.id)); E.sel.clear(); cambio(); }
 
+// Los nombres internos van sin acentos; aquí se escriben como se leen.
+const ACENTOS = { calido: 'cálido', frio: 'frío', lampara: 'lámpara', tamano: 'tamaño', angulo: 'ángulo', vibracion: 'vibración', rotacion: 'rotación', tension: 'tensión', numero: 'número' }, bonito = s => s.replace(/[-_]/g, ' ').replace(/[a-z]+/g, p => ACENTOS[p] || p);
 function pintarGrupos() {
-  $('grupos').replaceChildren(...grupos().map(g => { const l = E.zonas.filter(z => z.grupo === g), b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'); b.style.setProperty('--c', colorDe(g)); n.textContent = l.length; b.append(i, g.replace(/-/g, ' '), n); b.setAttribute('aria-pressed', E.sel.size > 0 && l.every(z => E.sel.has(z.id))); b.onclick = () => { const todo = l.every(z => E.sel.has(z.id)) && E.sel.size === l.length; E.sel = new Set(todo ? [] : l.map(z => z.id)); pintarGrupos(); detalle(); if (!todo && innerWidth > 940) $('detalle').scrollIntoView({ block: 'nearest' }); }; return b; }));
+  $('grupos').replaceChildren(...grupos().map(g => { const l = E.zonas.filter(z => z.grupo === g), b = document.createElement('button'), i = document.createElement('i'), n = document.createElement('b'); b.style.setProperty('--c', colorDe(g)); n.textContent = l.length; b.append(i, bonito(g), n); b.setAttribute('aria-pressed', E.sel.size > 0 && l.every(z => E.sel.has(z.id))); b.onclick = () => { const todo = l.every(z => E.sel.has(z.id)) && E.sel.size === l.length; E.sel = new Set(todo ? [] : l.map(z => z.id)); pintarGrupos(); detalle(); if (!todo && innerWidth > 940) $('detalle').scrollIntoView({ block: 'nearest' }); }; return b; }));
   $('b-borrar').disabled = !E.sel.size;
 }
 function detalle() {
@@ -397,7 +399,7 @@ function detalle() {
   const c = z.contenido; if (c?.tipo !== 'glsl' || !l.every(q => q.contenido?.codigo === c.codigo)) return;
   let P; try { P = motor.programa(c.codigo).controles; } catch { return; }
   for (const k of P) {
-    const w = document.createElement('div'), lb = document.createElement('label'), i = document.createElement('input'), v = c.controles[k.nombre] ?? k.valor; i.id = lb.htmlFor = 'u-' + k.nombre; lb.textContent = k.nombre.replace(/_/g, ' ');
+    const w = document.createElement('div'), lb = document.createElement('label'), i = document.createElement('input'), v = c.controles[k.nombre] ?? k.valor; i.id = lb.htmlFor = 'u-' + k.nombre; lb.textContent = bonito(k.nombre);
     if (k.tipo === 'vec3') { i.type = 'color'; i.value = '#' + v.map(q => Math.round(Math.min(1, q) * 255).toString(16).padStart(2, '0')).join(''); } else if (k.tipo === 'bool') { i.type = 'checkbox'; i.checked = v; } else { i.type = 'range'; i.min = k.min; i.max = k.max; i.step = k.tipo === 'int' ? 1 : (k.max - k.min) / 200; i.value = v; }
     i.oninput = () => { const q = k.tipo === 'vec3' ? [1, 3, 5].map(a => parseInt(i.value.slice(a, a + 2), 16) / 255) : k.tipo === 'bool' ? i.checked : +i.value; for (const o of l) o.contenido.controles[k.nombre] = q; guardar(); }; w.append(lb, i); d.append(w);
   }
