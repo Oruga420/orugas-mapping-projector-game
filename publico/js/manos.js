@@ -44,23 +44,23 @@ export function dibujarMosaico(x, W, H, n) {
 }
 // fotos: 8 lecturas ya reducidas. aSalida lleva una celda de la cámara (0..1) a la salida del proyector (0..1).
 export function leerMosaico(fotos, W, H, aSalida, nivel = LIN[NIVEL]) {
-  const n = W * H, A = new Float32Array(n * 3), D = [0, 1, 2].map(() => new Float32Array(n * 3)), orilla = v => Math.min(v - Math.floor(v), Math.ceil(v) - v);
+  const n = W * H, A = new Float32Array(n * 3), D = [0, 1, 2].map(() => new Float32Array(n * 3)), Q = new Uint8Array(n * 3), orilla = v => Math.min(v - Math.floor(v), Math.ceil(v) - v);
   for (let i = 0; i < n; i++) {
     const [u, v] = aSalida((i % W + .5) / W, ((i / W | 0) + .5) / H); let mejor = null;
     if (u >= 0 && v >= 0 && u <= 1 && v <= 1) for (const d of [0, .5]) { const a = u * COLUMNAS - d, b = v * FILAS - d, m = Math.min(orilla(a), orilla(b)); if (!mejor || m > mejor.m) mejor = { m, a: Math.floor(a), b: Math.floor(b), d }; }
     if (!mejor) { for (let k = 0; k < 3; k++) { let s = 1e9; for (const f of fotos) s = Math.min(s, f[i * 3 + k]); A[i * 3 + k] = s; } continue; }
     const c = [0, 0, 0, 0]; for (let f = 0; f < 4; f++) c[cual(mejor.a, mejor.b, f)] = fotos[f + (mejor.d ? 4 : 0)];
-    for (let k = 0; k < 3; k++) { const j = i * 3 + k; A[j] = c[0][j]; for (let q = 0; q < 3; q++) D[q][j] = Math.max(0, c[q + 1][j] - c[0][j]) / nivel; }
+    for (let k = 0; k < 3; k++) { const j = i * 3 + k; A[j] = c[0][j]; for (let q = 0; q < 3; q++) { D[q][j] = Math.max(0, c[q + 1][j] - c[0][j]) / nivel; if (c[q + 1][j] > QUEMA) Q[j] = 1; } }
   }
-  return { A, D };
+  return { A, D, Q };   // Q: donde la cámara se quemó al aprender, la pared brilla más de lo que se midió
 }
 
 export class Manos {
   constructor(W, H) { this.W = W; this.H = H; this.cola = []; this.antes = new Uint8Array(W * H); this.vistas = []; }
 
   // A: la pared con el proyector apagado. D: lo que le suma cada color del proyector. Sin proyector, solo A.
-  aprender(A, D = null) {
-    this.A = A; this.D = D; const t = D ? A.map((v, i) => v + D[0][i] + D[1][i] + D[2][i]) : A, o = [...this.#luma(t)].sort((a, b) => a - b);
+  aprender(A, D = null, Q = null) {
+    this.A = A; this.D = D; this.Q = Q; const t = D ? A.map((v, i) => v + D[0][i] + D[1][i] + D[2][i]) : A, o = [...this.#luma(t)].sort((a, b) => a - b);
     this.escala = Math.max(.004, o[o.length * .95 | 0]); this.cola = []; this.antes.fill(0); this.vistas = []; this.dp = this.dc = 30; this.tc = 0;
   }
   #luma(c) { const o = new Float32Array(this.W * this.H); for (let i = 0, j = 0; i < o.length; i++, j += 3) o[i] = c[j] * PESO[0] + c[j + 1] * PESO[1] + c[j + 2] * PESO[2]; return o; }
@@ -93,7 +93,7 @@ export class Manos {
       let l = 0, p = 0, q = 0, fuera = 0;
       for (let k = 0; k < 3; k++) {
         // Lo esperado se recorta donde la cámara se quema: ahí brillar de más no es noticia, y brillar menos sí.
-        const f = g[k] || gm, v = camara[j + k] / f, tope = QUEMA / f, a = Math.min(lo[j + k], tope), z = hi[j + k]; l += Math.min(v, tope) * PESO[k]; p += a * PESO[k]; q += Math.min(z, tope) * PESO[k];
+        const f = g[k] || gm, tope = QUEMA / f, a = Math.min(lo[j + k], tope), z = hi[j + k], v = this.Q?.[j + k] ? Math.min(z, camara[j + k] / f) : camara[j + k] / f; l += Math.min(v, tope) * PESO[k]; p += a * PESO[k]; q += Math.min(z, tope) * PESO[k];
         if (z > piso && (v < a * .66 - b * 1.2 || (v > z * 1.42 + b * 1.2 && z < tope * .7))) fuera++;
       }
       const se = q > piso; ven += se; cruda[i] = se ? (l < p * .74 - b || l > q * 1.3 + b || fuera > 0 ? 1 : 0) : l > q * 1.3 + b * 4 ? 1 : 0;

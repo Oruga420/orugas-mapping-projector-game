@@ -114,3 +114,34 @@ iframe.oculto{left:0;top:0}
 [data-modo=demo] nav,[data-modo=demo] #b-oscura,[data-modo=demo] #a-guia{display:none}
 a.boton{text-decoration:none}
 #aviso-demo{order:0}
+
+/* Versión web: el mismo tablero, y en el cel su pantalla completa es la luz que sale al proyector. */
+:root:not([data-modo=web]) .web,:root:not([data-cel]) .cel,[data-cel] .lap{display:none!important}
+[data-cel] #b-oscura,[data-cel] #b-cuatro,[data-cel] #b-salida,[data-cel] #b-escanear,[data-cel] #b-manos{display:none}
+#b-aqui{min-height:58px;font-size:19px;flex:none}
+#vacio>div{display:grid;justify-items:center;gap:10px}
+#vacio>div>div{display:flex}
+#ideas small{flex-basis:100%;font-size:14px;color:var(--suave)}#ideas small:not(:first-child){margin-top:6px}
+#aviso-clave{font-size:15px;color:var(--suave)}#aviso-clave p{margin:0 0 8px}
+#aviso-clave form{display:flex;gap:8px}
+#aviso-clave input{flex:1;font:16px/1 inherit;font-family:inherit;color:var(--tinta);background:var(--fondo);border:1px solid var(--linea);border-radius:var(--r);min-height:44px;padding:0 12px}
+[data-cel] #escenario:has(#vacio:not([hidden])){aspect-ratio:auto;overflow:visible}
+[data-cel] #escenario:has(#vacio:not([hidden])) canvas{display:none}
+[data-cel] #vacio{position:static;padding:26px 18px;border-radius:14px;text-align:left;justify-items:stretch;place-content:stretch}
+[data-cel] #vacio>.cel{justify-items:stretch;gap:14px}
+#vacio ol{margin:0;padding:0;list-style:none;counter-reset:n;display:grid;gap:12px;color:var(--suave)}
+#vacio li{counter-increment:n;display:grid;grid-template-columns:34px 1fr;gap:10px}
+#vacio li::before{content:counter(n);font:700 27px/1 "Pixelify Sans",sans-serif;color:var(--astra)}
+[data-cel] #charla{min-height:0}
+#aqui{position:fixed;inset:0;z-index:80;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+#salida-cel{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#letrero{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center}
+#letrero p{margin:0;font:700 clamp(24px,5vw,40px)/1.1 "Pixelify Sans","Schibsted Grotesk",sans-serif;max-width:22ch;text-wrap:balance;color:#b9a48e}
+#letrero:has(button) p{font:500 18px/1.4 "Schibsted Grotesk",system-ui,sans-serif;max-width:48ch;color:var(--tinta)}
+#letrero div{display:flex;gap:10px}
+#recado{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);margin:0;max-width:min(92vw,640px);background:#1a111fd9;color:#d9c4ad;border-radius:10px;padding:9px 14px;font-size:15px;text-align:center;pointer-events:none}
+#hoja{position:absolute;inset:auto 0 0;display:flex;gap:8px;overflow-x:auto;padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));background:#1a111fe6;touch-action:pan-x;scrollbar-width:none}
+#hoja button{flex:none}#hoja button:first-child{margin-left:auto}#hoja button:last-child{margin-right:auto}
+[data-cel] header h1{flex:1;margin:0}[data-cel] #a-guia{order:1;padding:0 4px}[data-cel] nav{order:2;flex-basis:100%}
+@media(orientation:portrait){[data-cel] #escenario{width:min(100%,calc(54svh*var(--razon,1.7778)))}[data-cel] #escenario:has(#vacio:not([hidden])){width:100%}}
+[data-cel] #obra:has(#vacio:not([hidden])) #barra{display:none}

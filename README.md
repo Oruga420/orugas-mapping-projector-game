@@ -21,6 +21,23 @@ En Windows también puedes dar doble clic en `Iniciar Pared Viva.bat`. Si tu pro
 
 La guía completa, con cómo acomodar el proyector y qué hacer si algo falla, está en [`guia.html`](guia.html). Ábrela en el navegador.
 
+## Solo con el cel, en la web
+
+La carpeta también se publica en Vercel y entonces no hace falta laptop. El cel transmite su pantalla al proyector (Smart View, transmitir pantalla o un cable USB-C a HDMI) y con la cámara de atrás ve dónde cae la luz. Tocas **Proyectar en la pared**, lo dejas quieto unos 25 segundos y se calza solo.
+
+- **Sin inteligencia artificial y sin costo:** Romper, Abrir, Arcade, Espiral, Lluvia y Contornos, sobre una cuadrícula o las zonas que dibujes. La foto se queda en tu cel.
+- **Con Astra:** usa la [API de OpenAI](https://platform.openai.com), que se paga aparte de ChatGPT. Al terminar cada pedido dice cuánto costó y se detiene en 1.50 USD.
+- **Si mueves el cel:** Ajustar otra vez regresa cada zona a su lugar.
+
+Para publicar tu propia copia, importa el repositorio en Vercel y pon estas variables en el proyecto, nunca en el código:
+
+| Variable | Qué es |
+|---|---|
+| `OPENAI_API_KEY` | Tu llave de OpenAI. Solo la usa el servidor; no llega al navegador. |
+| `PARED_CLAVE` | Una palabra larga que inventas tú. La página la pide una vez, para que nadie más gaste tu saldo. |
+
+Sin esas variables la página funciona igual, con Astra apagada. Conviene ponerle un límite mensual de gasto a la llave en OpenAI. Si cambias algo en `taller/`, corre `node instrucciones-web.mjs` para que la web use lo mismo. La guía está en [`publico/guia-cel.html`](publico/guia-cel.html).
+
 ## Con las manos
 
 La pared puede reaccionar cuando pasas la mano: con **Romper con la mano** cada zona estalla y se vuelve a armar, y con **Abrir con la mano** cada una es una puertita. También puedes pedirle a Astra tu propia idea.
@@ -34,12 +51,13 @@ No usa modelos ni descargas. La app aprende cómo se ve la pared con cada color 
 | `publico/` | La app: cámara, cursor, zonas, motor WebGL, salida al proyector, control desde el cel |
 | `publico/ejemplos/` | Shaders, el juego de invasores y las escenas que se tocan: romper y abrir |
 | `servidor.mjs`, `lib/` | Servidor local, herramientas MCP y Codex sin interfaz |
+| `api/`, `vercel.json` | Versión web: pasa cada paso de Astra a la API de OpenAI |
 | `taller/` | Lo único que ve Astra: sus instrucciones y seis skills |
 | `pruebas/` | `npm test`: geometría, escaneo del proyector, imán a bordes, profundidad, juego y manos |
 
 ## Estado
 
-El circuito completo se probó con el CLI real de Codex, un modelo simulado y una cámara falsa. Las manos se probaron con una simulación de luz, ruido, exposición automática y retraso, no con una mano real. Falta probarlo con Astra, Higgsfield y un proyector de verdad. La profundidad usa Depth Anything V2, que se descarga la primera vez.
+El circuito completo se probó con el CLI real de Codex, un modelo simulado y una cámara falsa. Las manos se probaron con una simulación de luz, ruido, exposición automática y retraso, no con una mano real. La versión web se probó con un cel simulado: cámara, retraso, cambio de lugar, toques y un modelo falso. Falta probar todo con Astra, Higgsfield, un cel y un proyector de verdad. La profundidad usa Depth Anything V2, que se descarga la primera vez.
 
 Con "Solo código" no gasta créditos de Higgsfield. Si eliges imágenes o video, Astra los gasta sin preguntar en cada uno.
 
@@ -70,4 +88,4 @@ Es un proyecto independiente. No está afiliado ni respaldado por OpenAI, Higgsf
 
 ## Seguridad
 
-Nunca subas llaves, contraseñas ni archivos `.env`. `npm test` incluye una revisión que falla si encuentra una llave en el proyecto. Con `npm run remoto`, la dirección para el cel lleva una clave nueva en cada arranque: compártela solo con quien quieras que controle tu pared.
+Nunca subas llaves, contraseñas ni archivos `.env`. `npm test` incluye una revisión que falla si encuentra una llave en el proyecto. En la versión web, las llaves viven en las variables de Vercel. Con `npm run remoto`, la dirección para el cel lleva una clave nueva en cada arranque: compártela solo con quien quieras que controle tu pared.

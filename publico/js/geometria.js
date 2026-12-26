@@ -287,3 +287,31 @@ export function profundidadDe(p, mapa, esc) {
   const q = k => v[Math.min(v.length - 1, k * v.length | 0)];
   return { z: q(.5), salto: q(.9) - q(.1), cm: m.length ? Math.round(m[m.length >> 1] * 100) : null };
 }
+
+// ---------- ¿Se movió la cámara? ----------
+// Compara dos fotos en gris por sus bordes, sin que importe si una salió más clara.
+// M lleva un punto de A a su lugar en B. Devuelve de -1 a 1; -1 también si casi no se enciman.
+export function sinFondo(g, w, h, r = 5) {
+  const S = new Float64Array((w + 1) * (h + 1)), o = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0, s = 0; x < w; x++) { s += g[y * w + x]; S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + s; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = Math.max(0, x - r), b = Math.min(w, x + r + 1), c = Math.max(0, y - r), d = Math.min(h, y + r + 1);
+    o[y * w + x] = g[y * w + x] - (S[d * (w + 1) + b] - S[c * (w + 1) + b] - S[d * (w + 1) + a] + S[c * (w + 1) + a]) / ((b - a) * (d - c));
+  }
+  return o;
+}
+export function parecido(A, B, M = IDENT) {
+  const I = inv3(M); let n = 0, a1 = 0, b1 = 0, aa = 0, bb = 0, ab = 0; if (!I) return -1;
+  for (let y = 0; y < B.h; y++) for (let x = 0; x < B.w; x++) {
+    const [u, v] = aplicar(I, [x, y]), i = u | 0, j = v | 0; if (!(u >= 0 && v >= 0) || i >= A.w - 1 || j >= A.h - 1) continue;
+    const f = u - i, g = v - j, k = j * A.w + i, a = (A.g[k] * (1 - f) + A.g[k + 1] * f) * (1 - g) + (A.g[k + A.w] * (1 - f) + A.g[k + A.w + 1] * f) * g, b = B.g[y * B.w + x];
+    n++; a1 += a; b1 += b; aa += a * a; bb += b * b; ab += a * b;
+  }
+  if (n < B.w * B.h * .3) return -1; const c = ab / n - a1 * b1 / n / n, d = Math.sqrt(Math.max(1e-9, (aa / n - (a1 / n) ** 2) * (bb / n - (b1 / n) ** 2))); return c / d;
+}
+// Corrimiento que mejor encima A sobre B, en pixeles de las fotos comparadas.
+export function desfase(A, B, max = 4) {
+  let m = { x: 0, y: 0, p: parecido(A, B) };
+  for (let y = -max; y <= max; y++) for (let x = -max; x <= max; x++) { const p = parecido(A, B, [1, 0, x, 0, 1, y, 0, 0, 1]); if (p > m.p + .004) m = { x, y, p }; }
+  return m;
+}

@@ -5,6 +5,8 @@ import { Escena } from './escena.js';
 import { medir, planos, MODELOS } from './profundidad.js';
 import { paredDemo, guion, PEDIDO } from './demo.js';
 import { Manos, reducir, reducirConMargen, dibujarMosaico, leerMosaico, toqueDePunta, FOTOS_COLOR } from './manos.js';
+import { AstraWeb } from './astra-web.js';
+import { traer, llevar } from './caja.js';
 
 const $ = id => document.getElementById(id), vista = $('vista'), capa = $('capa'), xv = vista.getContext('2d'), xc = capa.getContext('2d');
 const duerme = ms => new Promise(r => setTimeout(r, ms));
@@ -14,7 +16,7 @@ const lienzo = (w, h) => Object.assign(document.createElement('canvas'), { width
 const E = {
   modo: 'cargando', cam: { w: 1280, h: 720 }, foto: null, clara: null, gris: null, video: null, zonas: [], sel: new Set(), mapa: null, ver: 'foto', lineas: true,
   calce: null, retraso: 0, midiendo: false, falta: false, salida: 'luz', sal: null, brillo: 1, teclas: {}, raton: [.5, .5], abajo: false, hist: [], dibujo: null, cuatro: null, ocupada: false, remotos: 0, escena: null,
-  quieto: matchMedia('(prefers-reduced-motion: reduce)').matches
+  quieto: matchMedia('(prefers-reduced-motion: reduce)').matches, movil: matchMedia('(pointer: coarse)').matches, fresco: false, motivo: '', urge: false
 };
 const cursor = { x: 640, y: 400, ve: false, clic: 0, texto: 'Astra' }; let traza = null;
 let motor; try { motor = new Motor(); } catch (e) { progreso(e.message); }
@@ -31,20 +33,24 @@ function ponerFoto(fuente, w0, h0) {
 }
 const grises = () => E.gris ??= G.gris(E.foto.getContext('2d').getImageData(0, 0, E.cam.w, E.cam.h).data, E.cam.w, E.cam.h);
 
+// En la web el cel se mueve de la mano a su base: hasta que hay zonas o calce se ve en vivo, y después manda la foto.
+const web = () => E.modo === 'web', enVivo = () => !web() || !(E.zonas.length || E.calce);
+function fijarFoto() { if (web() && E.video && enVivo() && !E.sal) { ponerFoto(E.video, E.video.videoWidth, E.video.videoHeight); E.mapa = null; luz('prof'); } }
 async function encenderCamara() {
   try {
     E.video?.srcObject?.getTracks().forEach(t => t.stop());
-    const id = $('camara').value, s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(id ? { deviceId: { exact: id } } : {}) } });
+    const id = $('camara').value, s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(id ? { deviceId: { exact: id } } : E.movil ? { facingMode: { ideal: 'environment' } } : {}) } });
     const v = E.video ?? document.createElement('video'); Object.assign(v, { srcObject: s, muted: true, playsInline: true }); await v.play();
     if (!v.videoWidth) await new Promise(r => v.onloadedmetadata = r); E.video = v; luz('camara', 'si');
     const d = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'), act = s.getVideoTracks()[0].getSettings().deviceId;
     $('camara').replaceChildren(...d.map((k, i) => new Option(k.label || 'Cámara ' + (i + 1), k.deviceId, false, k.deviceId === act)));
-    await duerme(500); await tomarFoto();
+    await duerme(500); if (!web() || !E.foto || enVivo()) await tomarFoto(); botonCel(); return true;
   } catch (e) { luz('camara'); linea('error', e.name === 'NotAllowedError' ? 'El navegador no dio permiso para la cámara. Actívalo en el candado de la barra de dirección.' : 'No pude abrir la cámara: ' + e.message); }
 }
 // Si el proyector está encendido, lo usa un momento como luz pareja para que la foto salga limpia.
 async function tomarFoto() {
   if (!E.video) return encenderCamara();
+  if (web() && !E.sal && E.calce) { E.calce = null; E.fresco = false; }   // la foto nueva ya no corresponde al calce anterior
   const antes = E.salida; if (E.sal) { E.salida = 'blanco'; await duerme(Math.max(750, E.retraso + 450)); }
   ponerFoto(E.video, E.video.videoWidth, E.video.videoHeight); E.salida = antes; E.mapa = null; luz('prof'); guardar(); ajusteSolo();
 }
@@ -97,6 +103,12 @@ const paleta = new Map(), colorDe = g => { if (!paleta.has(g)) paleta.set(g, COL
 
 // ---------- Pintar y escenas ----------
 const elegir = ({ ids, grupo }) => { const l = E.zonas.filter(z => ids?.length ? ids.includes(z.id) : grupo ? z.grupo === grupo : E.sel.size ? E.sel.has(z.id) : true); if (!l.length) throw new Error(`No hay zonas que coincidan. Grupos: ${grupos().join(', ') || 'ninguno'}`); return l; };
+const MEDIOS = new Map();   // en la web, las imágenes que adjunta el usuario viven en la página
+const urlDe = a => { if (!web()) return 'medios/' + a; if (!MEDIOS.has(a)) throw new Error('No existe ese archivo. Los que hay: ' + ([...MEDIOS.keys()].join(', ') || 'ninguno')); return MEDIOS.get(a); };
+async function guardarMedio({ nombre, datos }) {
+  const b = await (await fetch(datos)).blob(), raiz = nombre.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'imagen', fin = b.type === 'image/png' ? '.png' : '.jpg';
+  let a = raiz + fin, n = 2; while (MEDIOS.has(a)) a = `${raiz}-${n++}${fin}`; MEDIOS.set(a, URL.createObjectURL(b)); await llevar('medio:' + a, b); return a;
+}
 async function pintar(a) {
   const l = elegir(a); let c;
   if (a.tipo === 'apagar') c = null;
@@ -104,10 +116,10 @@ async function pintar(a) {
   else if (a.tipo === 'glsl') {
     const codigo = a.codigo || (a.ejemplo && await (await fetch(`ejemplos/${a.ejemplo}.glsl`)).text()); if (!codigo) throw new Error('Falta codigo o ejemplo');
     motor.programa(codigo); c = { tipo: 'glsl', codigo, controles: { ...a.controles } };
-    if (a.archivo) { c.url = 'medios/' + a.archivo; await motor.medio(c.url, /\.(mp4|webm)$/.test(a.archivo) ? 'video' : 'imagen'); }
+    if (a.archivo) { c.url = urlDe(a.archivo); c.archivo = a.archivo; await motor.medio(c.url, /\.(mp4|webm)$/.test(a.archivo) ? 'video' : 'imagen'); }
     if (/profundidad|relieve\s*\(|u_mapa/.test(codigo) && !E.mapa) await medirProfundidad();
   } else {
-    if (!a.archivo) throw new Error('Falta archivo'); const url = 'medios/' + a.archivo; await motor.medio(url, a.tipo); c = { tipo: a.tipo, url, ajuste: a.ajuste || 'cubrir' };
+    if (!a.archivo) throw new Error('Falta archivo'); const url = urlDe(a.archivo); await motor.medio(url, a.tipo); c = { tipo: a.tipo, url, archivo: a.archivo, ajuste: a.ajuste || 'cubrir' };
     if (a.alcance === 'continuo') c.marco = G.caja(l.flatMap(z => z.puntos));
   }
   recordar(); for (const z of l) { z.contenido = c && { ...c, controles: { ...c.controles } }; z.brinca = performance.now(); }
@@ -134,6 +146,7 @@ function leerCamara() {
 }
 async function sentir(v) {
   if (E.modo === 'demo') return; S.on = v; S.sola = false; $('b-manos').setAttribute('aria-pressed', v); if (!v) { S.m = null; fijarCamara(false); return; }
+  if (web() && E.movil && !E.sal) return;   // con el cel en la mano la cámara no ve la pared: aprende al proyectar
   if (!E.video) return linea('obra', 'Enciende la cámara para usar las manos. Mientras, el mouse o el dedo en el cel cuentan como mano.');
   await aprenderPared();
 }
@@ -147,12 +160,14 @@ async function fijarCamara(si) {
 // Mira cómo se ve la pared con cada color del proyector. Sin proyector le basta con cómo se ve ahora.
 async function aprenderPared() {
   if (!E.video || S.aprende || E.midiendo) return; const con = viva(); if (con && !E.calce) return linea('obra', 'Para usar las manos primero hay que escanear la pared.');
+  if (E.sal?.aqui && performance.now() - P.calzo > 6000 && await seMovio()) { if (!await calzarAqui()) return; }
   S.aprende = true; const [w, h] = medidasManos(), W = w / 4, H = h / 4, m = new Manos(W, H), v = E.video, antes = E.salida;
   try {
     progreso('Aprendiendo los colores de la pared. Quita las manos un momento');
     if (con) {
-      await fijarCamara(true); const fotos = []; for (let n = 0; n < FOTOS_COLOR; n++) { E.salida = { mosaico: n }; await duerme(Math.max(170, E.retraso + 120)); await cuadroCamara(v); await cuadroCamara(v); fotos.push(leerCamara()); }
-      const { A, D } = leerMosaico(fotos, W, H, (a, b) => { const q = G.aplicar(E.calce.H, [a * E.cam.w, b * E.cam.h]); return [q[0] / E.calce.W, q[1] / E.calce.H_]; }); m.aprender(A, D);
+      // Espera a que la cámara termine de acomodar su brillo a la luz del mosaico.
+      await fijarCamara(true); E.salida = { mosaico: 0 }; await duerme(E.retraso + 1400); const fotos = []; for (let n = 0; n < FOTOS_COLOR; n++) { E.salida = { mosaico: n }; await duerme(Math.max(170, E.retraso + 120)); await cuadroCamara(v); await cuadroCamara(v); fotos.push(leerCamara()); }
+      const { A, D, Q } = leerMosaico(fotos, W, H, (a, b) => { const q = G.aplicar(E.calce.H, [a * E.cam.w, b * E.cam.h]); return [q[0] / E.calce.W, q[1] / E.calce.H_]; }); m.aprender(A, D, Q);
     } else { const s = new Float32Array(W * H * 3); for (let n = 0; n < 12; n++) { await cuadroCamara(v); leerCamara().forEach((q, i) => s[i] += q / 12); } m.aprender(s); }
     S.m = m; S.aprendio = performance.now(); S.lleno = 0;
   } finally { E.salida = con ? 'luz' : antes; S.aprende = false; progreso(''); }
@@ -161,7 +176,8 @@ async function aprenderPared() {
 function rondaManos() {
   S.corre = true; const paso = () => {
     if (!S.on || !S.m || !E.video) { S.corre = false; return; }
-    const t = performance.now(); if (!S.aprende && !E.midiendo && E.salida === 'luz' && !(viva() && cursor.ve && $('trazo-pared').checked) && t - S.aprendio > E.retraso + 250 && S.m.mira(t, leerCamara(), viva() ? E.retraso : 0)) {
+    const t = performance.now(); if (P.on && !($('hoja').hidden && $('recado').hidden && $('letrero').hidden)) P.tapa = t;   // un letrero también se proyecta: no es una mano
+    if (!S.aprende && !E.midiendo && E.salida === 'luz' && !(viva() && cursor.ve && $('trazo-pared').checked) && t - Math.max(S.aprendio, P.tapa) > E.retraso + 250 && S.m.mira(t, leerCamara(), viva() ? E.retraso : 0)) {
       S.vista = t; if (S.m.area < .5) S.lleno = 0; else if (!S.lleno) S.lleno = t; else if (t - S.lleno > 4000 && t - S.aprendio > 20000) { linea('obra', 'Cambió la luz del cuarto o se movió la cámara. Aprendo la pared otra vez.'); aprenderPared(); }
     }
     cuadroCamara(E.video).then(paso);
@@ -193,7 +209,9 @@ function cuadro() {
   const l = enEscena(), im = E.escena && escena.paso(l, E.teclas, { x: E.raton[0] * w, y: E.raton[1] * h, abajo: E.abajo }, ...(E.escena.manos ? manosAhora(l) : [])); motor?.ponerEscena(im || null);
   const op = { t, foto: E.cam, raton: E.raton, enEscena: z => !E.escena?.grupo || z.grupo === E.escena.grupo }; recordarLuz(op);
 
-  const base = E.video && E.modo !== 'demo' && E.video.readyState >= 2 && !E.fija ? E.video : E.foto;
+  if (E.sal?.aqui) { salidaCuadro(op); if (!E.urge) return; }   // la pantalla del cel ya es la salida: no hay vista previa que dibujar
+  const base = E.video && E.modo !== 'demo' && E.video.readyState >= 2 && enVivo() ? E.video : E.foto;
+  if (base === E.video && web() && Math.abs(base.videoWidth / base.videoHeight - w / h) > .02) return ponerFoto(base, base.videoWidth, base.videoHeight);
   xv.globalCompositeOperation = 'source-over'; xv.drawImage(base, 0, 0, w, h);
   if (E.ver === 'prof' && E.mapa) { xv.globalAlpha = .88; xv.drawImage(coloreada(), 0, 0, w, h); xv.globalAlpha = 1; }
   if (E.ver === 'luz' && motor) {
@@ -206,7 +224,7 @@ function cuadro() {
     xv.fillStyle = '#0d0612b8'; xv.fillRect(0, 0, w, h); xv.globalCompositeOperation = 'screen'; xv.drawImage(fx, 0, 0); xv.globalAlpha = .32; xv.drawImage(halo, 0, 0, w, h); xv.globalAlpha = 1; xv.globalCompositeOperation = 'source-over';
   }
   xc.clearRect(0, 0, w, h); dibujarCapa(xc, p => p, w / Math.max(320, capa.clientWidth), true);
-  if (E.sal) salidaCuadro(op);
+  if (E.sal && !E.sal.aqui) salidaCuadro(op);
 }
 let colMapa; function coloreada() {
   if (colMapa?.de === E.mapa) return colMapa.c; const { w, h, datos } = E.mapa, c = lienzo(w, h), x = c.getContext('2d'), im = x.createImageData(w, h);
@@ -268,7 +286,7 @@ async function abrirSalida() {
 // En cuanto la salida queda en pantalla completa y hay cámara, mide y calza sin que se lo pidan. También si después cambia de tamaño.
 let esperaAjuste; function ajusteSolo() {
   clearTimeout(esperaAjuste); esperaAjuste = setTimeout(() => {
-    if (!E.sal || E.sal.win.closed || E.midiendo || E.cuatro || E.modo === 'demo') return; const { win, c } = E.sal, igual = E.calce && E.calce.W === c.width && E.calce.H_ === c.height;
+    if (!E.sal || E.sal.aqui || E.sal.win.closed || E.midiendo || E.cuatro || E.modo === 'demo') return; const { win, c } = E.sal, igual = E.calce && E.calce.W === c.width && E.calce.H_ === c.height;
     if (igual) return luz('proy', 'si');
     if (E.calce) { luz('proy', 'va'); if (!win.document.fullscreenElement || !E.video || E.ocupada) return linea('obra', 'La salida cambió de tamaño y el calce ya no corresponde. Ponla en pantalla completa y dale a Escanear pared.'); }
     if (win.document.fullscreenElement && E.video && !E.ocupada) { linea('obra', 'Salida en pantalla completa. Mido el proyector y calzo la pared.'); escanear(); }
@@ -279,8 +297,8 @@ async function medirRetraso(leer) {
   let peor = 0;
   for (let i = 0; i < 2; i++) {
     E.salida = 'negro'; await duerme(i ? peor + 500 : 1700); await cuadroCamara(E.video); const base = leer(), m = []; E.salida = 'blanco'; const t = performance.now();
-    while (performance.now() - t < 2000) { await cuadroCamara(E.video); m.push([performance.now() - t, leer()]); }
-    const tope = Math.max(...m.map(x => x[1])); if (tope - base < 4) throw new Error('La cámara no ve la luz del proyector. Revisa que la salida esté en el proyector, que apunte a lo que ve la cámara, y baja la luz del cuarto.');
+    while (performance.now() - t < 2000) { if (!viva()) throw new Error('Se cerró la salida'); await cuadroCamara(E.video); m.push([performance.now() - t, leer()]); }
+    const tope = Math.max(...m.map(x => x[1])); if (tope - base < 4) throw new Error(enCel() ? 'La cámara no ve la luz del proyector. Revisa que el cel esté transmitiendo su pantalla, que su cámara de atrás apunte a donde cae la luz, y baja la luz del cuarto.' : 'La cámara no ve la luz del proyector. Revisa que la salida esté en el proyector, que apunte a lo que ve la cámara, y baja la luz del cuarto.');
     peor = Math.max(peor, m.find(x => x[1] > base + (tope - base) * .8)[0]);
   }
   return Math.round(peor);
@@ -300,21 +318,20 @@ const cuadroCamara = v => new Promise(r => v.requestVideoFrameCallback ? v.reque
 async function escanear() {
   if (!E.sal) return linea('error', 'Primero abre la salida y llévala al proyector.'); if (!E.video) return linea('error', 'Primero enciende la cámara.'); if (E.midiendo) return;
   document.querySelectorAll('.menu[open]').forEach(d => d.open = false); luz('proy', 'va'); E.midiendo = true;
-  const v = E.video, W = E.sal.c.width, H = E.sal.c.height, lista = G.patrones(W, H, 8), w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth), c = lienzo(w, h), x = c.getContext('2d', { willReadFrequently: true });
+  const v = E.video, W = E.sal.c.width, H = E.sal.c.height, lista = G.patrones(W, H, 8), aqui = E.sal.aqui, w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth), c = lienzo(w, h), x = c.getContext('2d', { willReadFrequently: true });
   const ver1 = () => { x.drawImage(v, 0, 0, w, h); return G.gris(x.getImageData(0, 0, w, h).data, w, h); }, brillo = () => { const g = ver1(); let s = 0, n = 0; for (let i = 0; i < g.length; i += 7, n++) s += g[i]; return s / n; };
   try {
     progreso('Midiendo el retraso del proyector'); E.retraso = await medirRetraso(brillo); let mejor = null;
     // Si la señal se atora a media lectura, el segundo intento espera más y se queda el mejor de los dos.
     for (let n = 0; n < 2; n++) {
       const espera = Math.min(2500, Math.max(120, E.retraso + 90) * (n ? 1.8 : 1) + n * 150), fotos = [];
-      for (const [i, p] of lista.entries()) { E.salida = p; progreso(`${n ? 'Segundo intento, más despacio' : 'Escaneando la pared'}: ${Math.round(i / lista.length * 100)} %`); await duerme(espera); await cuadroCamara(v); await cuadroCamara(v); fotos.push(ver1()); }
-      const k = E.cam.w / w, pares = G.decodificar(fotos, lista, w, h, W, H, { umbral: 7 }).map(([a, b]) => [[(a[0] + .5) * k, (a[1] + .5) * k], b]), r = pares.length < 800 ? null : G.homografiaRobusta(pares, { umbral: 24 });
+      for (const [i, p] of lista.entries()) { if (!viva()) throw new Error('Se cerró la salida'); E.salida = p; progreso(`${n ? 'Segundo intento, más despacio' : 'Escaneando la pared'}: ${Math.round(i / lista.length * 100)} %`); await duerme(espera); await cuadroCamara(v); await cuadroCamara(v); fotos.push(ver1()); }
+      const k = E.cam.w / w, pares = G.decodificar(fotos, lista, w, h, W, H, { umbral: 7, salto: web() ? 2 : 1 }).map(([a, b]) => [[(a[0] + .5) * k, (a[1] + .5) * k], b]), r = pares.length < (web() ? 220 : 800) ? null : G.homografiaRobusta(pares, { umbral: 24 });
       if (r && (!mejor || r.error < mejor.r.error)) mejor = { r, pares }; if (mejor && mejor.r.error < 12) break;
     }
     if (!mejor) throw new Error('La cámara no alcanzó a leer las franjas. Baja la luz del cuarto, revisa que el proyector apunte a lo que ve la cámara, o usa los 4 puntos.');
-    const { r, pares } = mejor; E.calce = { H: r.H, W, H_: H, pares, error: r.error, retraso: E.retraso }; luz('proy', 'si'); $('proy-info').textContent = `Calce listo con ${pares.length} puntos. Error típico: ${r.error.toFixed(1)} pixeles del proyector. Retraso medido: unos ${E.retraso} ms.`; guardar();
-  } catch (e) { luz('proy', E.calce ? 'si' : 'va'); linea('error', e.message); } finally { E.salida = 'luz'; E.midiendo = false; progreso(''); }
-  if (S.on && E.calce) aprenderPared();
+    const { r, pares } = mejor; E.calce = { H: r.H, W, H_: H, pares, error: r.error, retraso: E.retraso }; luz('proy', 'si'); $('proy-info').textContent = `Calce listo con ${pares.length} puntos. Error típico: ${r.error.toFixed(1)} pixeles del proyector. Retraso medido: unos ${E.retraso} ms.`; guardar(); if (!aqui && S.on) setTimeout(aprenderPared); return true;
+  } catch (e) { luz('proy', E.calce ? 'si' : E.sal ? 'va' : ''); E.motivo = e.message; if (viva()) linea('error', e.message); return false; } finally { E.salida = 'luz'; E.midiendo = false; progreso(''); }
 }
 function calzarCuatro() {
   if (!E.sal) return linea('error', 'Primero abre la salida y llévala al proyector.');
@@ -350,9 +367,9 @@ const necesitaFoto = () => { if (!E.foto) throw new Error('Todavía no hay foto 
 
 const acciones = {
   async mirar_pared({ capas, recorte, nueva }) {
-    if (nueva && E.video) await tomarFoto(); necesitaFoto(); const imagenes = [];
+    let nota; if (nueva && web() && E.movil && !E.sal) nota = 'Sin foto nueva: el usuario tiene el cel en la mano. Trabaja con esta.'; else if (nueva && E.video) await tomarFoto(); fijarFoto(); necesitaFoto(); const imagenes = [];
     for (const c of capas) { if (c === 'profundidad' && !E.mapa) await medirProfundidad(); imagenes.push({ nombre: { foto: 'Foto', regla: 'Foto con coordenadas', profundidad: 'Profundidad (claro = cerca)', zonas: 'Zonas trazadas' }[c], datos: aURL(c === 'foto' ? conRegla(E.foto, recorte).c : c === 'regla' ? regla(recorte) : c === 'zonas' ? fotoConZonas(recorte) : conRegla(E.mapa.canvas, recorte).c) }); }
-    return { texto: JSON.stringify({ foto: [E.cam.w, E.cam.h], zonas: E.zonas.length, grupos: grupos() }), imagenes };
+    return { texto: JSON.stringify({ foto: [E.cam.w, E.cam.h], zonas: E.zonas.length, grupos: grupos(), ...(nota ? { nota } : {}) }), imagenes };
   },
   async medir_profundidad({ puntos }) {
     necesitaFoto(); const m = E.mapa || await medirProfundidad(), k = m.w / E.cam.w;
@@ -365,9 +382,9 @@ const acciones = {
   async pintar_zonas(a) { const l = await pintar(a); return { texto: `Listo en ${l.length} zonas` }; },
   async poner_escena(a) { await ponerEscena(a); return { texto: a.quitar ? 'Escena apagada' : `La escena corre en ${enEscena().length} zonas` }; },
   async ver_resultado({ esperar_s = 1 }) {
-    necesitaFoto(); ver('luz'); await duerme(esperar_s * 1000 + 120); const l = lienzo(E.cam.w, E.cam.h), x = l.getContext('2d'); x.fillRect(0, 0, l.width, l.height);
+    necesitaFoto(); ver('luz'); E.urge = true; await duerme(esperar_s * 1000 + 120); const l = lienzo(E.cam.w, E.cam.h), x = l.getContext('2d'); x.fillRect(0, 0, l.width, l.height);
     await new Promise(r => requestAnimationFrame(() => { motor.dibujar(E.zonas, { t: (performance.now() - t0) / 1000, foto: E.cam, raton: E.raton, ancho: E.cam.w, alto: Math.min(1080, E.cam.h), calce: calceVista, enEscena: z => !E.escena?.grupo || z.grupo === E.escena.grupo }); x.drawImage(motor.canvas, 0, 0, E.cam.w, Math.min(1080, E.cam.h), 0, 0, l.width, l.height); r(); }));
-    return { texto: JSON.stringify({ calce: E.calce ? 'listo' : 'sin calzar', salida: E.sal ? 'abierta' : 'cerrada', escena: E.escena?.nombre || null, ...(E.fallo ? { escena_fallo: E.fallo } : {}), hud: $('hud').textContent }), imagenes: [{ nombre: 'La pared con la luz', datos: aURL(vista) }, { nombre: 'Solo la luz', datos: aURL(l) }] };
+    E.urge = false; return { texto: JSON.stringify({ calce: E.calce ? 'listo' : 'sin calzar', salida: E.sal ? 'abierta' : 'cerrada', escena: E.escena?.nombre || null, ...(E.fallo ? { escena_fallo: E.fallo } : {}), hud: $('hud').textContent }), imagenes: [{ nombre: 'La pared con la luz', datos: aURL(vista) }, { nombre: 'Solo la luz', datos: aURL(l) }] };
   },
   async exportar_zona({ id, grupo }) {
     necesitaFoto(); const l = id ? E.zonas.filter(z => z.id === id) : E.zonas.filter(z => z.grupo === grupo); if (!l.length) throw new Error('No existe esa zona o grupo');
@@ -380,7 +397,7 @@ const acciones = {
 };
 
 // ---------- Charla ----------
-function linea(clase, texto) { const p = document.createElement('p'); p.className = clase; p.textContent = texto; const c = $('charla'), abajo = c.scrollHeight - c.scrollTop - c.clientHeight < 80; c.append(p); while (c.children.length > 160) c.firstChild.remove(); if (abajo) c.scrollTop = c.scrollHeight; return p; }
+function linea(clase, texto) { const p = document.createElement('p'); p.className = clase; p.textContent = texto; const c = $('charla'), abajo = c.scrollHeight - c.scrollTop - c.clientHeight < 80; c.append(p); if (P.on && (clase === 'error' || clase === 'ella')) recado(texto); while (c.children.length > 160) c.firstChild.remove(); if (abajo) c.scrollTop = c.scrollHeight; return p; }
 const usuario = t => linea('yo', t), dice = t => linea('ella', t);
 const obra = t => { const p = linea('obra corre', t); return ok => { p.classList.remove('corre'); if (ok === false) p.classList.add('falla'); }; };
 const NOMBRES = { mirar_pared: 'Mirando la pared', medir_profundidad: 'Midiendo profundidad', trazar_zonas: 'Trazando zonas', leer_zonas: 'Revisando las zonas', borrar_zonas: 'Borrando zonas', pintar_zonas: 'Poniendo luz', poner_escena: 'Montando la escena', ver_resultado: 'Comprobando el resultado', exportar_zona: 'Recortando la forma de la zona', subir_medio: 'Subiendo la referencia', traer_medio: 'Trayendo el resultado', leer: 'Leyendo sus notas', generate_image: 'Generando imagen en Higgsfield', generate_video: 'Generando video en Higgsfield', jobs_wait: 'Esperando a Higgsfield', estimate_image_cost: 'Calculando créditos', estimate_video_cost: 'Calculando créditos' };
@@ -411,17 +428,142 @@ async function adjuntar(files) {
 }
 async function enviar(texto, imagenes) {
   if (E.modo === 'demo') return demoPide(texto);
+  if (web() && !clave()) { pedirClave('Escribe tu clave para que Astra trabaje.'); return false; }
   try {
-    if (!E.foto) { if (E.video) await tomarFoto(); else throw new Error('Astra necesita ver la pared: enciende la cámara o suelta una foto.'); }
-    if (!E.mapa) await medirProfundidad().catch(e => linea('obra', e.message + '. Sigo sin ella.'));
+    fijarFoto(); if (!E.foto) { if (E.video) await tomarFoto(); else throw new Error('Astra necesita ver la pared: enciende la cámara o suelta una foto.'); }
+    if (!E.mapa && !(web() && E.movil)) await medirProfundidad().catch(e => linea('obra', e.message + '. Sigo sin ella.'));
     const g = grupos().map(k => `${k} (${E.zonas.filter(z => z.grupo === k).length})`).join(', ');
+    if (web()) {
+      const fotos = [aURL(E.foto, 'image/jpeg', .85), aURL(regla(), 'image/jpeg', .8)], l = ['Imagen 1: la pared vista por la cámara.', 'Imagen 2: la misma foto con coordenadas en pixeles.'];
+      if (E.mapa) { fotos.push(aURL(E.mapa.canvas, 'image/jpeg', .8)); l.push('Imagen 3: mapa de profundidad (claro = cerca).'); }
+      for (const i of imagenes || []) { const a = await guardarMedio(i); fotos.push(i.datos); l.push(`Imagen ${fotos.length}: adjunta por el usuario, archivo "${a}" (sirve en pintar_zonas).`); }
+      l.push(`Foto: ${E.cam.w}x${E.cam.h} pixeles.`, `Zonas trazadas: ${g || 'ninguna'}.`); if (E.sel.size) l.push(`El usuario tiene seleccionadas: ${[...E.sel].join(', ')}. El pedido se refiere a esas zonas.`); l.push('Higgsfield no está en esta versión: resuelve todo con código o con lo que adjunte el usuario.');
+      usuario(texto + (imagenes?.length ? `\n(${imagenes.length} ${imagenes.length === 1 ? 'imagen' : 'imágenes'})` : '')); despierto(true);
+      ASTRA.pedir({ texto, imagenes: fotos, estado: l.join('\n'), esfuerzo: $('esfuerzo').value }).finally(() => { if (!P.on) despierto(false); }); return true;
+    }
     await manda('/api/prompt', { texto, imagenes, modo: $('modo').value, esfuerzo: $('esfuerzo').value, foto: aURL(E.foto, 'image/jpeg', .92), regla: aURL(regla()), profundidad: E.mapa && aURL(E.mapa.canvas), ancho: E.cam.w, alto: E.cam.h, zonas: g, seleccion: [...E.sel] });
     return true;
   } catch (e) { linea('error', e.message); return false; }
 }
 
+// ---------- Solo con el cel ----------
+// El cel transmite su pantalla, así que su pantalla completa es la salida y la cámara de atrás ve la pared.
+const P = { on: false, n: 0, lleno: false, vela: null, calzo: 0, toque: null, toques: new Map(), hoja: 0, aviso: 0, tapa: 0 }, LLENA = !!document.documentElement.requestFullscreen;
+const enCel = () => web() && E.movil;
+function medirSalida() { const c = $('salida-cel'), k = Math.min(devicePixelRatio || 1, 1600 / Math.max(innerWidth, innerHeight)), W = Math.round(innerWidth * k), H = Math.round(innerHeight * k); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } return c; }
+async function llenar() {
+  if (!LLENA) return true; if (!document.fullscreenElement) try { await $('aqui').requestFullscreen({ navigationUI: 'hide' }); } catch { return false; }
+  P.lleno = true; try { await screen.orientation.lock('landscape'); } catch { } return true;
+}
+// Mientras proyecta o Astra trabaja, el cel no se bloquea solo.
+async function despierto(si) { try { if (!si) { const v = P.vela; P.vela = null; await v?.release(); } else if (!P.vela || P.vela.released) P.vela = await navigator.wakeLock.request('screen'); } catch { } }
+function letrero(t, botones = []) {
+  $('letrero').hidden = !t; if (!t) return; recado(''); if (P.on) E.salida = 'negro'; $('letrero').firstElementChild.textContent = t;
+  $('letrero').lastElementChild.replaceChildren(...botones.map(([n, f], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; if (!i) b.className = 'fuerte'; b.onclick = f; return b; }));
+}
+function recado(t, ms = 5000) { const r = $('recado'); clearTimeout(P.aviso); r.hidden = !t; if (!t) return; r.textContent = t.length > 150 ? t.slice(0, 147) + '...' : t; P.aviso = setTimeout(() => r.hidden = true, ms); }
+function hoja(v) { clearTimeout(P.hoja); $('hoja').hidden = !v; if (v) { recado(''); if (E.escena || E.zonas.some(z => z.contenido)) P.hoja = setTimeout(() => hoja(false), 7000); } }
+
+async function proyectar() {
+  if (P.on) return; modoDibujo(false); E.cuatro = null; if (!E.video?.srcObject?.active && !await encenderCamara()) return;
+  P.on = true; P.lleno = false; $('aqui').hidden = false; hoja(false); recado(''); letrero('Un momento'); const c = medirSalida(); E.salida = 'negro';
+  E.sal = { aqui: true, c, x: c.getContext('2d'), win: { closed: false, document: { fullscreenElement: c } } }; luz('proy', 'va');
+  if (!await llenar()) { letrero('Toca para llenar la pantalla'); await new Promise(r => P.toque = r); await llenar(); }
+  despierto(true); await preparar();
+}
+function salirAqui() {
+  if (!P.on) return; P.on = false; P.n++; P.toque?.(); P.toque = null; P.toques.clear(); S.dedos.clear(); E.teclas = {}; letrero(''); hoja(false); recado(''); $('aqui').hidden = true;
+  if (E.sal?.aqui) { E.sal.win.closed = true; E.sal = null; } E.salida = 'luz'; luz('proy', E.calce ? 'si' : ''); if (E.movil) S.m = null; fijarCamara(false).catch(() => { }); if (document.fullscreenElement) document.exitFullscreen().catch(() => { }); try { screen.orientation.unlock(); } catch { } if (!E.ocupada) despierto(false); botonCel();
+}
+async function preparar(otra) {
+  const n = ++P.n, sigue = () => P.on && P.n === n, t = performance.now(); hoja(false);
+  await duerme(500); while (sigue() && innerWidth < innerHeight && performance.now() - t < 20000) { if (performance.now() - t > 1100) letrero('Acuesta el cel para llenar la pared'); await duerme(200); }
+  // Al girar el cel, la cámara también gira su imagen, un poco después.
+  for (let i = 0; sigue() && i < 12 && E.video.videoWidth > E.video.videoHeight !== innerWidth > innerHeight; i++) await duerme(200);
+  if (!sigue()) return; const c = medirSalida();
+  if (otra || !E.fresco || E.calce?.W !== c.width || E.calce.H_ !== c.height) {
+    letrero('Deja el cel quieto, con la cámara de atrás viendo la pared'); await quieto(sigue); if (!sigue()) return; letrero('');
+    const bien = await calzarAqui(); if (!sigue()) return; if (!bien) return letrero(E.motivo || 'No pude calzar la pared', [['Intentar otra vez', () => preparar(true)], ['Salir', salirAqui]]);
+  }
+  letrero(''); E.salida = 'luz'; if (E.escena?.manos || S.on) await sentir(true); if (!sigue()) return;
+  if (E.escena || E.zonas.some(z => z.contenido)) avisarToques(); else if (!E.ocupada) hoja(true);
+}
+async function quieto(sigue) {
+  const c = lienzo(48, 27), x = c.getContext('2d', { willReadFrequently: true }), t = performance.now(); let a, bien = 0;
+  while (sigue() && performance.now() - t < 15000 && bien < 8) { await duerme(180); x.drawImage(E.video, 0, 0, 48, 27); const g = G.gris(x.getImageData(0, 0, 48, 27).data, 48, 27); if (a) bien = g.reduce((s, v, i) => s + Math.abs(v - a[i]), 0) / g.length < 2.4 ? bien + 1 : 0; a = g; }
+}
+// Escanea y toma la foto desde el mismo lugar. Si el cel se movió desde la vez pasada, lleva las zonas a donde quedaron.
+async function calzarAqui() {
+  const antes = E.calce, vieja = E.foto; if (!await escanear() || !E.sal) return false;
+  E.salida = 'blanco'; await duerme(Math.max(750, E.retraso + 450)); if (!E.sal) return false;
+  ponerFoto(E.video, E.video.videoWidth, E.video.videoHeight); E.mapa = null; luz('prof'); E.salida = 'luz'; if (E.zonas.length && vieja) acomodar(vieja, antes); E.fresco = true; P.calzo = performance.now(); guardar(); return true;
+}
+function chica(f) { const w = 320, h = Math.round(320 * (f.videoHeight || f.height) / (f.videoWidth || f.width)), c = lienzo(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(f, 0, 0, w, h); return { g: G.sinFondo(G.gris(x.getImageData(0, 0, w, h).data, w, h), w, h), w, h }; }
+function acomodar(vieja, antes) {
+  const A = chica(vieja), B = chica(E.foto), N = c => G.mul3([1 / c.W, 0, 0, 0, 1 / c.H_, 0, 0, 0, 1], c.H), k = [4, 0, 0, 0, 4, 0, 0, 0, 1], q = [.25, 0, 0, 0, .25, 0, 0, 0, 1];
+  const M = antes && G.mul3(G.inv3(N(E.calce)), N(antes)), igual = G.parecido(A, B), movida = M ? G.parecido(A, B, G.mul3(q, G.mul3(M, k))) : -1; P.dice = { igual, movida };
+  if (igual > .3 && igual >= movida - .02) return;
+  if (movida < .3) return linea('obra', 'El cel quedó en otro lugar desde que trazaste. Revisa las zonas: quizá haya que trazarlas otra vez.');
+  for (const z of E.zonas) {
+    const H1 = antes.pares ? G.calceDeZona(z.puntos, antes.pares, antes.H).H : antes.H, p = z.puntos.map(v => { const [a, b] = G.aplicar(H1, v); return [a * E.calce.W / antes.W, b * E.calce.H_ / antes.H_]; }), va = H => p.map(v => G.aplicar(G.inv3(H), v));
+    z.puntos = va(G.calceDeZona(va(E.calce.H), E.calce.pares, E.calce.H).H).map(v => v.map(n => +n.toFixed(1)));
+  }
+  E.hist = []; $('b-deshacer').disabled = true; E.sel.clear(); cambio();
+}
+async function seMovio() { E.salida = 'blanco'; await duerme(E.retraso + 500); await cuadroCamara(E.video); const A = chica(E.foto), B = chica(E.video); E.salida = 'luz'; if (A.h !== B.h) return true; const d = G.desfase(A, B); return d.p < .3 || Math.max(Math.abs(d.x), Math.abs(d.y)) > 1; }
+
+// El dedo sobre la pantalla del cel toca la pared en ese mismo lugar. En los juegos, los lados mueven y el centro es A.
+const conTeclas = () => !!E.escena && /\bteclas\b/.test(E.escena.codigo);
+const aPared = e => { const { W, H_, H } = E.calce; return G.aplicar(G.inv3(H), [e.clientX / innerWidth * W, e.clientY / innerHeight * H_]); };
+const avisarToques = () => conTeclas() ? recado('Toca los lados para mover y el centro para disparar. Arriba cambias de efecto.', 6000) : E.escena?.manos ? recado('Pasa la mano por la pared, o el dedo por aquí. Arriba cambias de efecto.', 6000) : 0;
+$('salida-cel').onpointerdown = e => {
+  if (P.toque) { P.toque(); P.toque = null; return; } if (LLENA && !document.fullscreenElement) llenar(); if (!$('hoja').hidden) return hoja(false); if (E.midiendo || !E.calce || !$('letrero').hidden) return;
+  if (e.clientY < innerHeight * .2 || !(conTeclas() || E.escena?.manos)) return hoja(true);
+  if (conTeclas()) { const x = e.clientX / innerWidth, k = x < .34 ? 'izq' : x > .66 ? 'der' : 'a'; P.toques.set(e.pointerId, k); tecla(k, true); } else { P.toques.set(e.pointerId, ''); dedo(e.pointerId, aPared(e), 42); }
+};
+$('salida-cel').onpointermove = e => { if (P.toques.get(e.pointerId) === '' && E.calce) dedo(e.pointerId, aPared(e), 42); };
+$('salida-cel').onpointerup = $('salida-cel').onpointercancel = e => { const id = e.pointerId, k = P.toques.get(id); P.toques.delete(id); setTimeout(() => { if (k && ![...P.toques.values()].includes(k)) tecla(k, false); if (!P.toques.has(id)) S.dedos.delete(id); }, 130); };   // un toque rápido también cuenta
+$('letrero').onclick = e => { if (P.toque && !e.target.closest('button')) { P.toque(); P.toque = null; } };
+document.addEventListener('fullscreenchange', () => { if (P.on && P.lleno && !document.fullscreenElement) salirAqui(); });
+let giro; addEventListener('resize', () => { if (!P.on || !P.lleno && LLENA) return; clearTimeout(giro); giro = setTimeout(() => { const c = $('salida-cel'), [a, b] = [c.width, c.height]; if (!P.on || E.midiendo) return; medirSalida(); if (E.fresco && (a !== c.width || b !== c.height)) preparar(); }, 900); });
+document.addEventListener('visibilitychange', async () => { if (document.hidden || !web()) return; if (P.on || E.ocupada) despierto(true); if (E.video && E.movil) { if (E.video.srcObject?.active) E.video.play().catch(() => { }); else await encenderCamara(); } });
+
+// Una cuadrícula sirve en cualquier pared, sin librero y sin Astra. Con la pared calzada, queda derecha en la luz.
+const MALLAS = [[10, 6], [16, 9], [6, 4]];
+async function cuadricula() {
+  fijarFoto(); if (!E.foto) return linea('error', 'Primero enciende la cámara o usa una foto.'); modoDibujo(false); if (E.escena) await ponerEscena({ quitar: true });
+  const mias = E.zonas.length && E.zonas.every(z => z.grupo === 'cuadros'), [c, r] = MALLAS[mias ? (MALLAS.findIndex(m => m[0] * m[1] >= E.zonas.length && E.zonas[0].malla === m[0]) + 1) % MALLAS.length : 0], I = E.calce && G.inv3(E.calce.H), { w, h } = E.cam, hechas = [];
+  const p = (u, v) => I ? G.aplicar(I, [u * E.calce.W, v * E.calce.H_]) : [(.04 + .92 * u) * w, (.04 + .92 * v) * h];
+  for (let i = 0; i < c; i++) for (let j = 0; j < r; j++) { const a = (i + .05) / c, b = (i + .95) / c, d = (j + .05) / r, f = (j + .95) / r, q = [p(a, d), p(b, d), p(b, f), p(a, f)]; if (q.every(([x, y]) => x > -4 && y > -4 && x < w + 4 && y < h + 4)) hechas.push({ id: `cuadro-${j + 1}-${i + 1}`, etiqueta: `Cuadro ${j + 1}, ${i + 1}`, grupo: 'cuadros', malla: c, puntos: q.map(v => v.map(n => +n.toFixed(1))), contenido: null, i }); }
+  if (hechas.length < 6) return linea('error', 'La cámara ve muy poco de lo que alumbra el proyector. Aléjala un poco y vuelve a ajustar.');
+  recordar(); E.zonas = []; E.sel.clear(); if (E.ver === 'prof') ver('foto'); for (let i = 0; i < c; i++) { for (const { i: k, ...z } of hechas) if (k === i) { z.nace = performance.now(); E.zonas.push(z); } if (!E.quieto) await duerme(28); } E.zonas.forEach(prof); cambio();
+}
+// Los efectos ya hechos corren sin Astra. Si no hay zonas, se arma una cuadrícula primero.
+async function efecto(nombre) {
+  const [, , tipo, ejemplo] = RAPIDOS.find(r => r[0] === nombre); hoja(false);
+  try {
+    if (!E.zonas.length) await cuadricula(); if (!E.zonas.length) return;
+    if (tipo === 'escena') { E.sel.clear(); pintarGrupos(); detalle(); const n = grupos().map(g => [E.zonas.filter(z => z.grupo === g).length, g]).sort((a, b) => b[0] - a[0])[0]; await ponerEscena({ ejemplo, grupo: n[0] > 3 ? n[1] : undefined }); if (P.on) avisarToques(); else alaPared(); }
+    else { if (!E.sel.size) await ponerEscena({ quitar: true }); await pintar({ tipo, ejemplo }); if (!P.on) alaPared(); }
+  } catch (e) { linea('error', e.message); }
+}
+function empezarDeCero() { salirAqui(); escena.quitar(); E.escena = null; mando(); sentir(false); Object.assign(E, { zonas: [], hist: [], calce: null, fresco: false, foto: null, mapa: null }); E.sel.clear(); ASTRA.charla = []; $('charla').replaceChildren(); for (const k of ['prof', 'proy']) luz(k); xv.clearRect(0, 0, vista.width, vista.height); xc.clearRect(0, 0, capa.width, capa.height); ver('foto'); cambio(); llevar('sesion', null); if (E.video) ponerFoto(E.video, E.video.videoWidth, E.video.videoHeight); else $('vacio').hidden = false; botonCel(); }
+function botonCel() { $('b-aqui').hidden = !enCel() || !E.foto; $('b-aqui').textContent = E.fresco ? 'Volver a proyectar' : 'Proyectar en la pared'; }
+
+// Astra en la web pide una clave: la guarda este navegador y el servidor la compara con la suya.
+const clave = () => { try { return localStorage.getItem('pared-clave') || ''; } catch { return P.clave || ''; } };
+function ponerClave(v) { P.clave = v; try { v ? localStorage.setItem('pared-clave', v) : localStorage.removeItem('pared-clave'); } catch { } }
+function pedirClave(t) { $('aviso-clave').hidden = false; if (t) $('aviso-clave').firstElementChild.textContent = t; $('clave').focus(); }
+async function revisarClave() {
+  const r = await fetch('/api/estado', { headers: { 'x-pared-clave': encodeURIComponent(clave()) } }).then(r => r.json()).catch(() => null); if (!r) return linea('error', 'No pude hablar con el servidor.');
+  if (r.falta.length) { $('aviso-clave').hidden = false; $('aviso-clave').replaceChildren(`Astra está apagada: falta ${r.falta.join(' y ')} en Vercel. Los efectos de abajo funcionan sin ella.`); return; }
+  if (!r.listo) { if (clave()) { ponerClave(''); pedirClave('Esa clave no es la correcta.'); } else $('aviso-clave').hidden = false; return; }
+  $('aviso-clave').hidden = true; linea('obra', 'Astra está lista. Cada pedido se cobra a tu cuenta de OpenAI y aquí te digo cuánto costó.');
+}
+const ASTRA = new AstraWeb({ evento, acciones, clave, sinClave: () => { ponerClave(''); pedirClave('Esa clave no es la correcta.'); } });
+
 // ---------- Edición a mano ----------
-const copia = () => JSON.stringify(E.zonas.map(({ id, etiqueta, grupo, puntos, contenido, z, salto, cm }) => ({ id, etiqueta, grupo, puntos, contenido, z, salto, cm })));
+const copia = () => JSON.stringify(E.zonas.map(({ id, etiqueta, grupo, puntos, contenido, z, salto, cm, malla }) => ({ id, etiqueta, grupo, puntos, contenido, z, salto, cm, malla })));
 function recordar() { E.hist.push(copia()); if (E.hist.length > 40) E.hist.shift(); $('b-deshacer').disabled = false; }
 function deshacer() { const h = E.hist.pop(); if (!h) return; E.zonas = JSON.parse(h); E.sel.clear(); $('b-deshacer').disabled = !E.hist.length; cambio(); }
 function cambio() { E.sel = new Set([...E.sel].filter(i => E.zonas.some(z => z.id === i))); if (E.escena) escena.cambiarZonas(enEscena()); pintarGrupos(); detalle(); guardar(); }
@@ -446,9 +588,9 @@ capa.addEventListener('pointermove', e => {
 });
 const tocaEscena = () => E.escena?.manos && E.ver === 'luz' && !E.sel.size;
 for (const ev of ['pointerleave', 'pointercancel']) capa.addEventListener(ev, e => S.dedos.delete(e.pointerId));
-addEventListener('pointerup', e => { E.abajo = false; if (e.pointerType !== 'mouse' || E.modo !== 'demo') S.dedos.delete(e.pointerId); if (arrastre) { if (arrastre.i >= 0 || arrastre.va) { prof(arrastre.z); cambio(); } arrastre = null; } });
+addEventListener('pointerup', e => { E.abajo = false; if (P.on) return; if (e.pointerType !== 'mouse' || E.modo !== 'demo') S.dedos.delete(e.pointerId); if (arrastre) { if (arrastre.i >= 0 || arrastre.va) { prof(arrastre.z); cambio(); } arrastre = null; } });
 capa.addEventListener('dblclick', () => { if (E.dibujo?.length > 3) { E.dibujo.pop(); cerrarDibujo(); } });
-function modoDibujo(v) { E.dibujo = v ? [] : null; $('b-dibujar').setAttribute('aria-pressed', !!v); capa.style.cursor = v ? 'crosshair' : ''; progreso(v ? 'Marca las esquinas. Cierra en el primer punto o con Enter.' : ''); if (v) { E.sel.clear(); ver('foto'); detalle(); } }
+function modoDibujo(v) { if (v) fijarFoto(); E.dibujo = v ? [] : null; $('b-dibujar').setAttribute('aria-pressed', !!v); capa.style.cursor = v ? 'crosshair' : ''; progreso(v ? 'Marca las esquinas. Cierra en el primer punto o con Enter.' : ''); if (v) { E.sel.clear(); ver('foto'); detalle(); } }
 function cerrarDibujo() { if (!E.dibujo || E.dibujo.length < 3) return; recordar(); let n = 1; while (E.zonas.some(z => z.id === 'mia-' + n)) n++; const z = { id: 'mia-' + n, etiqueta: 'Zona ' + n, grupo: 'mias', puntos: E.dibujo.map(p => p.map(v => +v.toFixed(1))), contenido: null, nace: performance.now() }; prof(z); E.zonas.push(z); E.sel = new Set([z.id]); modoDibujo(false); cambio(); }
 function borrarSel() { if (!E.sel.size) return; recordar(); E.zonas = E.zonas.filter(z => !E.sel.has(z.id)); E.sel.clear(); cambio(); }
 
@@ -477,10 +619,14 @@ function luz(k, v = '') { const l = $('luz-' + k); if (l) l.className = 'luz ' +
 function ver(k) { if (k === 'prof' && !E.mapa) return medirProfundidad().then(() => ver('prof'), e => linea('error', e.message)); E.ver = k; document.querySelectorAll('[data-ver]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ver === k)); }
 const MAPA = { ArrowLeft: 'izq', ArrowRight: 'der', ArrowUp: 'arr', ArrowDown: 'aba', ' ': 'a', a: 'a', A: 'a', z: 'a', x: 'b' };
 const tecla = (k, v) => { if (['izq', 'der', 'arr', 'aba', 'a', 'b'].includes(k)) E.teclas[k] = !!v; };
-let pendiente; function guardar() { if (E.modo !== 'local') return; clearTimeout(pendiente); pendiente = setTimeout(() => fetch('/api/sesion', { method: 'PUT', body: JSON.stringify({ foto: E.foto && aURL(E.foto, 'image/jpeg', .92), zonas: JSON.parse(copia()), escena: E.escena, calce: E.calce && { ...E.calce, pares: E.calce.pares?.filter((_, i) => !(i % 4)) } }) }).catch(() => { }), 700); }
+let pendiente; function guardar() { if (E.modo !== 'local' && !web()) return; clearTimeout(pendiente); pendiente = setTimeout(() => {
+  const s = { foto: E.foto && aURL(E.foto, 'image/jpeg', .92), zonas: JSON.parse(copia()), escena: E.escena, calce: E.calce && { ...E.calce, pares: E.calce.pares?.filter((_, i) => !(i % 4)) } };
+  web() ? llevar('sesion', s) : fetch('/api/sesion', { method: 'PUT', body: JSON.stringify(s) }).catch(() => { });
+}, 700); }
 async function recuperar() {
-  const s = await fetch('/api/sesion').then(r => r.json()).catch(() => null); if (!s?.foto) return;
+  const s = web() ? await traer('sesion') : await fetch('/api/sesion').then(r => r.json()).catch(() => null); if (!s?.foto) return;
   const i = new Image(); i.src = s.foto; await i.decode(); ponerFoto(i, i.naturalWidth, i.naturalHeight); E.zonas = s.zonas || []; E.calce = s.calce || null; E.retraso = s.calce?.retraso || 0;
+  if (web()) for (const c of E.zonas.map(z => z.contenido)) if (c?.archivo) { if (!MEDIOS.has(c.archivo)) { const b = await traer('medio:' + c.archivo); if (b) MEDIOS.set(c.archivo, URL.createObjectURL(b)); } c.url = MEDIOS.get(c.archivo); }
   for (const c of E.zonas.map(z => z.contenido)) if (c?.url) await motor.medio(c.url, /\.(mp4|webm)$/.test(c.url) ? 'video' : 'imagen').catch(() => { });
   if (s.escena) await ponerEscena(s.escena).catch(() => { }); if (E.zonas.some(z => z.contenido)) ver('luz'); pintarGrupos();
 }
@@ -489,7 +635,8 @@ document.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => ver(b.dat
 document.querySelector('#m-proy summary').addEventListener('click', prepararSalida);
 // Si la ventana ya está en el proyector y le falta la pantalla completa, el siguiente clic o tecla en la app se la da.
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, e => { if (E.falta && viva() && e.key !== 'Escape') { E.falta = false; completa(E.sal.win); } }, true);
-for (const [id, f] of Object.entries({ 'b-camara': encenderCamara, 'v-camara': encenderCamara, 'b-foto': tomarFoto, 'b-salida': abrirSalida, 'b-escanear': escanear, 'b-cuatro': calzarCuatro, 'b-dibujar': () => modoDibujo(!E.dibujo), 'b-deshacer': deshacer, 'b-borrar': borrarSel, 'b-medir': () => { E.mapa = null; ver('prof'); }, 'b-lineas': () => { E.lineas = !E.lineas; $('b-lineas').setAttribute('aria-pressed', E.lineas); }, 'b-manos': () => sentir(!S.on), 'b-oscura': () => { $('negro').hidden = false; $('negro').focus(); document.documentElement.requestFullscreen?.().catch(() => { }); } })) $(id).onclick = f;
+for (const [id, f] of Object.entries({ 'b-camara': encenderCamara, 'v-camara': encenderCamara, 'c-camara': encenderCamara, 'b-foto': tomarFoto, 'b-salida': abrirSalida, 'b-escanear': escanear, 'b-cuatro': calzarCuatro, 'b-aqui': () => proyectar(), 'b-cuadricula': cuadricula, 'b-dibujar': () => modoDibujo(!E.dibujo), 'b-deshacer': deshacer, 'b-borrar': borrarSel, 'b-medir': () => { E.mapa = null; ver('prof'); }, 'b-lineas': () => { E.lineas = !E.lineas; $('b-lineas').setAttribute('aria-pressed', E.lineas); }, 'b-manos': () => sentir(!S.on), 'b-oscura': () => { $('negro').hidden = false; $('negro').focus(); document.documentElement.requestFullscreen?.().catch(() => { }); } })) $(id).onclick = f;
+$('b-cero').onclick = empezarDeCero; $('f-clave').onsubmit = e => { e.preventDefault(); ponerClave($('clave').value.trim()); $('clave').value = ''; revisarClave(); };
 $('camara').onchange = encenderCamara; $('modelo-prof').onchange = () => { E.mapa = null; luz('prof'); }; $('brillo').oninput = e => E.brillo = +e.target.value;
 $('v-foto').onchange = e => e.target.files[0] && fotoDeArchivo(e.target.files[0]); $('imagenes').onchange = e => { adjuntar(e.target.files); e.target.value = ''; };
 $('modo').onchange = () => $('gasto').hidden = $('modo').value === 'codigo' || E.modo === 'demo';
@@ -497,7 +644,7 @@ const volver = () => { $('negro').hidden = true; if (document.fullscreenElement)
 document.addEventListener('click', e => document.querySelectorAll('.menu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
 $('texto').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('pedido').requestSubmit(); } };
 $('texto').onpaste = e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); adjuntar(f); } };
-$('pedido').onsubmit = async e => { e.preventDefault(); if (E.ocupada) return E.modo === 'demo' ? pararDemo() : manda('/api/detener'); const t = $('texto').value.trim(); if (!t && !adjuntas.length) return $('texto').focus(); const im = adjuntas; $('texto').value = ''; adjuntas = []; verAdjuntas(); if (await enviar(t || 'Usa la imagen adjunta en la pared.', im) === false) { $('texto').value = t; adjuntas = im; verAdjuntas(); } };
+$('pedido').onsubmit = async e => { e.preventDefault(); if (E.ocupada) return E.modo === 'demo' ? pararDemo() : web() ? ASTRA.detener() : manda('/api/detener'); const t = $('texto').value.trim(); if (!t && !adjuntas.length) return $('texto').focus(); const im = adjuntas; $('texto').value = ''; adjuntas = []; verAdjuntas(); if (await enviar(t || 'Usa la imagen adjunta en la pared.', im) === false) { $('texto').value = t; adjuntas = im; verAdjuntas(); } };
 for (const [el, f] of [[$('pedido'), l => adjuntar(l)], [$('escenario'), l => l[0] && fotoDeArchivo(l[0])]]) { el.ondragover = e => { e.preventDefault(); el.classList.add('suelta'); }; el.ondragleave = () => el.classList.remove('suelta'); el.ondrop = e => { e.preventDefault(); el.classList.remove('suelta'); f(e.dataTransfer.files); }; }
 document.querySelectorAll('[data-tecla]').forEach(b => { const s = v => e => { e.preventDefault(); tecla(b.dataset.tecla, v); }; b.onpointerdown = s(true); b.onpointerup = b.onpointercancel = b.onpointerleave = s(false); b.oncontextmenu = e => e.preventDefault(); b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') s(true)(e); }; b.onkeyup = s(false); });
 addEventListener('keydown', e => {
@@ -533,10 +680,19 @@ async function demoPide(t) {
   if (!E.sel.size) await ponerEscena({ quitar: true }); await pintar({ ...g, tipo, ejemplo }); dice('Listo. Toca un grupo de zonas para mover sus controles.');
 }
 
+async function arrancarWeb() {
+  Object.assign(document.documentElement.dataset, { modo: 'web', ...(E.movil ? { cel: '' } : {}) }); $('modo').hidden = true; $('esfuerzo').value = 'medium'; $('texto').rows = 2; $('texto').placeholder = 'Pídele algo a Astra. Puedes adjuntar imágenes.';
+  const m = /[#&]clave=([^&]+)/.exec(location.hash); if (m) { ponerClave(decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); }
+  if (E.movil) { $('prof-info').textContent = 'Corre en tu cel y es opcional. La primera vez descarga el modelo: mejor con wifi.'; $('proy-info').textContent = 'Transmite la pantalla de tu cel al proyector y toca Proyectar en la pared. Mide el retraso y se calza sola.'; }
+  const chip = (n, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = f; return b; }, pon = t => () => { $('texto').value = t; $('texto').focus(); }, rubro = t => { const s = document.createElement('small'); s.textContent = t; return s; };
+  $('ideas').replaceChildren(rubro('Listos para usar'), ...RAPIDOS.map(([n]) => chip(n, () => efecto(n))), rubro('Pídele a Astra'), chip('Trazar lo que hay', pon('Traza por separado todo lo que veas en la pared.')), chip('Librero arcade', pon(PEDIDO)), chip('Vestir un cuadro', pon('Traza el cuadro y pon ahí la imagen que adjunto, animada con código.')));
+  $('hoja').replaceChildren(...RAPIDOS.filter(r => r[3] !== 'relieve').map(([n]) => chip(n, () => efecto(n))), chip('Cuadrícula', () => { hoja(false); cuadricula(); }), chip('Ajustar otra vez', () => preparar(true)), chip('Salir', salirAqui));
+  $('vacio').hidden = false; await recuperar(); botonCel(); revisarClave(); cuadro();
+}
 async function arrancar() {
   const est = await fetch('/api/estado').then(r => r.ok && /json/.test(r.headers.get('content-type')) ? r.json() : null).catch(() => null);
-  E.modo = est ? 'local' : 'demo'; document.documentElement.dataset.modo = E.modo;
-  if (est) {
+  E.modo = new URLSearchParams(location.search).has('demo') ? 'demo' : est?.web ? 'web' : est ? 'local' : 'demo'; if (E.modo === 'web') return arrancarWeb(); document.documentElement.dataset.modo = E.modo;
+  if (E.modo === 'local') {
     $('vacio').hidden = false; await recuperar(); new EventSource('/api/eventos').onmessage = e => evento(JSON.parse(e.data));
     const pon = t => { $('texto').value = t; $('texto').focus(); };
     // Romper y abrir ya vienen hechas: si hay zonas, corren sin gastar un turno de Astra.

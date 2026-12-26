@@ -14,7 +14,7 @@ const RAIZ = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const PUBLICO = join(RAIZ, 'publico'), DATOS = process.env.PARED_DATOS || join(RAIZ, 'datos'), MEDIOS = join(DATOS, 'medios'), TALLER = join(RAIZ, 'taller');
 const PUERTO = +(process.env.PUERTO || 4173), REMOTO = process.argv.includes('--remoto');
 const ABC = 'abcdefghjkmnpqrstuvwxyz23456789', CLAVE = Array.from({ length: 8 }, () => ABC[randomInt(ABC.length)]).join('');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.glsl': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.glsl': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 await mkdir(MEDIOS, { recursive: true });
 
 // ---------- Eventos hacia las páginas ----------

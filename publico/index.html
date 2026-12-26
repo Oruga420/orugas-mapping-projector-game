@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <title>Pared Viva</title>
 <meta name="claude:search" content="Estudio de projection mapping con un agente: la cámara ve la pared, un cursor traza cada zona a la vista y luego las pinta con código, imágenes, video o un juego de 8 bits donde cada libro es un pixel. Fondo ciruela oscuro con naranja y azul. También: video mapping, librero arcade, mapeo de proyector.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a111f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icono-192.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/control.css">
@@ -15,8 +21,9 @@
   <nav aria-label="Preparación">
     <details class="menu" name="m" id="m-camara"><summary><i class="luz" id="luz-camara"></i>Cámara</summary><div>
       <label for="camara">Cámara</label><select id="camara"><option value="">La que elija el navegador</option></select>
-      <button id="b-camara">Encender cámara</button><button id="b-foto">Tomar foto nueva</button>
-      <p>Voltea la laptop hacia la pared y no la muevas después de tomar la foto. Las zonas se quedan pegadas a esa foto.</p></div></details>
+      <button id="b-camara">Encender cámara</button><button id="b-foto">Tomar foto nueva</button><button id="b-cero" class="web">Empezar de cero</button>
+      <p class="cel">Usa la cámara de atrás, con el cel fijo y acostado. Si lo mueves, vuelve a proyectar: las zonas regresan a su lugar.</p>
+      <p class="lap">Voltea la laptop hacia la pared y no la muevas después de tomar la foto. Las zonas se quedan pegadas a esa foto.</p></div></details>
     <details class="menu" name="m" id="m-prof"><summary><i class="luz" id="luz-prof"></i>Profundidad</summary><div>
       <label for="modelo-prof">Modelo</label><select id="modelo-prof"><option value="relieve">Relieve (Depth Anything V2)</option><option value="cm">Centímetros aproximados</option></select>
       <button id="b-medir">Medir profundidad</button>
@@ -36,10 +43,14 @@
     <div id="escenario">
       <canvas id="vista" width="1280" height="720"></canvas>
       <canvas id="capa" width="1280" height="720" tabindex="0" aria-label="Zonas sobre la pared. Arrastra los puntos para ajustar."></canvas>
-      <div id="vacio" hidden><h2>Voltea la laptop hacia la pared</h2><p>Enciende la cámara o suelta aquí una foto de la pared.</p><div><button class="fuerte" id="v-camara">Encender cámara</button><label class="boton" for="v-foto">Usar una foto</label><input type="file" id="v-foto" accept="image/*" class="oculto"></div></div>
+      <div id="vacio" hidden><div class="cel">
+        <h2>Tu cel ve la pared y la ilumina</h2>
+        <ol><li>Transmite la pantalla del cel al proyector, por Smart View o con un cable USB-C a HDMI.</li><li>Para el cel fijo y acostado, con la cámara de atrás viendo la pared.</li><li>Enciende la cámara y toca Proyectar.</li></ol>
+        <button class="fuerte" id="c-camara">Encender cámara</button><a class="boton" href="?demo">Ver una demo</a></div><div class="lap"><h2>Voltea la laptop hacia la pared</h2><p>Enciende la cámara o suelta aquí una foto de la pared.</p><div><button class="fuerte" id="v-camara">Encender cámara</button><label class="boton" for="v-foto">Usar una foto</label><input type="file" id="v-foto" accept="image/*" class="oculto"></div></div></div>
       <output id="hud" aria-live="polite"></output>
       <p id="progreso" hidden></p>
     </div>
+    <button id="b-aqui" class="fuerte" hidden>Proyectar en la pared</button>
     <div id="mando" hidden>
       <button data-tecla="izq" aria-label="Izquierda"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7z"/></svg></button>
       <button data-tecla="der" aria-label="Derecha"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7z"/></svg></button>
@@ -50,7 +61,7 @@
       <div class="grupo" role="radiogroup" aria-label="Qué ver">
         <button data-ver="luz" aria-pressed="false">Luz</button><button data-ver="foto" aria-pressed="true">Pared</button><button data-ver="prof" aria-pressed="false">Profundidad</button>
       </div>
-      <div class="grupo"><button id="b-dibujar" aria-pressed="false">Dibujar zona</button><button id="b-deshacer" disabled>Deshacer</button><button id="b-borrar" disabled>Borrar</button></div>
+      <div class="grupo"><button id="b-cuadricula" title="Divide la pared en cuadros. Toca otra vez para cambiar el tamaño">Cuadrícula</button><button id="b-dibujar" aria-pressed="false">Dibujar zona</button><button id="b-deshacer" disabled>Deshacer</button><button id="b-borrar" disabled>Borrar</button></div>
       <button id="b-lineas" aria-pressed="true">Líneas</button>
       <button id="b-manos" aria-pressed="false" title="La cámara nota tu mano frente a la pared">Manos</button>
     </div>
@@ -60,6 +71,7 @@
 
   <aside aria-label="Astra">
     <div id="aviso-demo" hidden><strong>Demo simulada.</strong> La pared es un dibujo y Astra sigue un guion. En tu laptop ve por la cámara y decide sola.<button id="b-repetir">Repetir</button></div>
+    <div id="aviso-clave" hidden><p>Astra necesita tu clave. Los efectos de abajo funcionan sin ella.</p><form id="f-clave"><label class="oculto" for="clave">Clave de Astra</label><input id="clave" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Clave de Astra" required><button class="fuerte">Guardar</button></form></div>
     <div id="charla" role="log" aria-live="polite"></div>
     <form id="pedido">
       <div id="ideas"></div>
@@ -78,6 +90,7 @@
     </form>
   </aside>
 </main>
+<div id="aqui" hidden><canvas id="salida-cel"></canvas><div id="letrero" hidden><p></p><div></div></div><p id="recado" hidden></p><div id="hoja" hidden></div></div>
 <div id="negro" hidden tabindex="0"><p>Pantalla negra. Toca o presiona una tecla para volver.</p></div>
 <script type="module" src="js/control.js"></script>
 </body>
