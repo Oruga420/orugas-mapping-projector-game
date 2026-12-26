@@ -13,6 +13,7 @@
 const c = document.getElementById('lienzo'), p = document.querySelector('p');
 function medida() { const k = Math.min(devicePixelRatio, 1920 / innerWidth); c.width = Math.round(innerWidth * k); c.height = Math.round(innerHeight * k); p.hidden = !!document.fullscreenElement; }
 addEventListener('resize', medida); medida();
+onmessage = e => { if (e.source === opener && e.data === 'completa') document.documentElement.requestFullscreen().catch(() => {}); };
 onclick = () => document.fullscreenElement || document.documentElement.requestFullscreen().catch(() => {});
 </script>
 </body>

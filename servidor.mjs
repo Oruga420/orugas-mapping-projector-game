@@ -6,6 +6,7 @@ import { join, extname, normalize, resolve, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { randomInt, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { HERRAMIENTAS } from './lib/herramientas.mjs';
 import { Astra, revisarCodex, MODELO } from './lib/astra.mjs';
 
@@ -180,5 +181,6 @@ servidor.listen(PUERTO, REMOTO ? '0.0.0.0' : '127.0.0.1', () => {
   console.log(`\n  Pared Viva\n\n  Abre en Chrome:  http://localhost:${PUERTO}`);
   if (REMOTO) direcciones().forEach(d => console.log(`  Desde el cel:    ${d}`));
   console.log(`  Astra:           ${c.listo ? `${MODELO} con Codex ${c.version}` : c.motivo}\n`);
+  if (process.argv.includes('--abrir')) { const [cmd, ...a] = process.platform === 'win32' ? ['cmd', '/c', 'start', '', `http://localhost:${PUERTO}`] : [process.platform === 'darwin' ? 'open' : 'xdg-open', `http://localhost:${PUERTO}`]; spawn(cmd, a, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => { }).unref(); }
 });
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { astra.parar(); process.exit(0); });

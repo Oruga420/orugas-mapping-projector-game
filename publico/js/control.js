@@ -12,7 +12,7 @@ const lienzo = (w, h) => Object.assign(document.createElement('canvas'), { width
 
 const E = {
   modo: 'cargando', cam: { w: 1280, h: 720 }, foto: null, clara: null, gris: null, video: null, zonas: [], sel: new Set(), mapa: null, ver: 'foto', lineas: true,
-  calce: null, salida: 'luz', sal: null, brillo: 1, teclas: {}, raton: [.5, .5], abajo: false, hist: [], dibujo: null, cuatro: null, ocupada: false, remotos: 0, escena: null,
+  calce: null, retraso: 0, midiendo: false, salida: 'luz', sal: null, brillo: 1, teclas: {}, raton: [.5, .5], abajo: false, hist: [], dibujo: null, cuatro: null, ocupada: false, remotos: 0, escena: null,
   quieto: matchMedia('(prefers-reduced-motion: reduce)').matches
 };
 const cursor = { x: 640, y: 400, ve: false, clic: 0, texto: 'Astra' }; let traza = null;
@@ -44,8 +44,8 @@ async function encenderCamara() {
 // Si el proyector está encendido, lo usa un momento como luz pareja para que la foto salga limpia.
 async function tomarFoto() {
   if (!E.video) return encenderCamara();
-  const antes = E.salida; if (E.sal) { E.salida = 'blanco'; await duerme(750); }
-  ponerFoto(E.video, E.video.videoWidth, E.video.videoHeight); E.salida = antes; E.mapa = null; luz('prof'); guardar();
+  const antes = E.salida; if (E.sal) { E.salida = 'blanco'; await duerme(Math.max(750, E.retraso + 450)); }
+  ponerFoto(E.video, E.video.videoWidth, E.video.videoHeight); E.salida = antes; E.mapa = null; luz('prof'); guardar(); ajusteSolo();
 }
 async function fotoDeArchivo(f) { const b = await createImageBitmap(f); ponerFoto(b, b.width, b.height); E.mapa = null; luz('prof'); guardar(); }
 
@@ -181,9 +181,47 @@ function dibujarCapa(x, mapa, k, propia) {
 
 // ---------- Proyector ----------
 function abrirSalida() {
+  if (E.sal && !E.sal.win.closed) return llevarAlProyector(E.sal.win);
   const win = open('salida.html', 'pared-salida', 'popup,width=960,height=540'); if (!win) return linea('error', 'El navegador bloqueó la ventana de salida. Permite ventanas emergentes para localhost.');
-  const listo = () => { const c = win.document.getElementById('lienzo'); if (!c) return setTimeout(listo, 100); E.sal = { win, c, x: c.getContext('2d') }; luz('proy', E.calce ? 'si' : 'va'); };
+  const listo = () => {
+    const c = win.document.getElementById('lienzo'); if (!c) return setTimeout(listo, 100);
+    E.sal = { win, c, x: c.getContext('2d') }; luz('proy', E.calce ? 'si' : 'va'); $('b-salida').textContent = 'Poner en pantalla completa'; llevarAlProyector(win);
+    win.addEventListener('resize', ajusteSolo); win.document.addEventListener('fullscreenchange', ajusteSolo);
+  };
   setTimeout(listo, 300);
+}
+// Si hay una segunda pantalla (HDMI o Windows+K), pone la salida ahí y pide pantalla completa.
+async function llevarAlProyector(win) {
+  if (win.document.fullscreenElement) return ajusteSolo();
+  // El permiso de pantalla completa sale del clic, así que se pasa antes de esperar nada. Al abrir la ventana ese clic ya se gastó: ahí falta un segundo clic.
+  const completa = () => { try { win.postMessage('completa', { targetOrigin: location.origin, delegate: 'fullscreen' }); } catch { } };
+  if (!screen.isExtended) { completa(); return linea('obra', 'Solo veo una pantalla. En Windows: Windows+K para conectar el proyector y Windows+P, Extender. Luego vuelve a dar clic en este botón.'); }
+  if (!window.getScreenDetails) return completa();
+  try {
+    const d = await getScreenDetails(), otra = d.screens.find(p => p !== d.currentScreen && !p.isPrimary) || d.screens.find(p => p !== d.currentScreen); if (!otra) return;
+    win.moveTo(otra.availLeft, otra.availTop); win.resizeTo(otra.availWidth, otra.availHeight); await duerme(350); completa(); await duerme(900);
+    if (!win.document.fullscreenElement) { $('proy-info').textContent = 'La salida ya está en la otra pantalla. Da clic otra vez en el botón para ponerla en pantalla completa: ahí se mide y se calza sola.'; linea('obra', $('proy-info').textContent); }
+  } catch { completa(); linea('obra', 'No tengo permiso para mover ventanas. Arrastra la salida al proyector y haz clic en ella.'); }
+}
+// En cuanto la salida queda en pantalla completa y hay cámara, mide y calza sin que se lo pidan. También si después cambia de tamaño.
+let esperaAjuste; function ajusteSolo() {
+  clearTimeout(esperaAjuste); esperaAjuste = setTimeout(() => {
+    if (!E.sal || E.sal.win.closed || E.midiendo || E.cuatro || E.modo === 'demo') return; const { win, c } = E.sal, igual = E.calce && E.calce.W === c.width && E.calce.H_ === c.height;
+    if (igual) return luz('proy', 'si');
+    if (E.calce) { luz('proy', 'va'); if (!win.document.fullscreenElement || !E.video || E.ocupada) return linea('obra', 'La salida cambió de tamaño y el calce ya no corresponde. Ponla en pantalla completa y dale a Escanear pared.'); }
+    if (win.document.fullscreenElement && E.video && !E.ocupada) { linea('obra', 'Salida en pantalla completa. Mido el proyector y calzo la pared.'); escanear(); }
+  }, 900);
+}
+// Un proyector inalámbrico llega tarde. Parpadea dos veces y mide cuánto tarda la cámara en verlo.
+async function medirRetraso(leer) {
+  let peor = 0;
+  for (let i = 0; i < 2; i++) {
+    E.salida = 'negro'; await duerme(i ? peor + 500 : 1700); await cuadroCamara(E.video); const base = leer(), m = []; E.salida = 'blanco'; const t = performance.now();
+    while (performance.now() - t < 2000) { await cuadroCamara(E.video); m.push([performance.now() - t, leer()]); }
+    const tope = Math.max(...m.map(x => x[1])); if (tope - base < 4) throw new Error('La cámara no ve la luz del proyector. Revisa que la salida esté en el proyector, que apunte a lo que ve la cámara, y baja la luz del cuarto.');
+    peor = Math.max(peor, m.find(x => x[1] > base + (tope - base) * .8)[0]);
+  }
+  return Math.round(peor);
 }
 const CRUCES = [[.14, .14], [.86, .14], [.86, .86], [.14, .86]];
 function salidaCuadro(op) {
@@ -197,15 +235,22 @@ function salidaCuadro(op) {
 }
 const cuadroCamara = v => new Promise(r => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(r) : setTimeout(r, 50));
 async function escanear() {
-  if (!E.sal) return linea('error', 'Primero abre la salida y llévala al proyector.'); if (!E.video) return linea('error', 'Primero enciende la cámara.');
-  document.querySelectorAll('.menu[open]').forEach(d => d.open = false); luz('proy', 'va');
-  const v = E.video, W = E.sal.c.width, H = E.sal.c.height, lista = G.patrones(W, H, 8), w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth), c = lienzo(w, h), x = c.getContext('2d', { willReadFrequently: true }), fotos = [];
+  if (!E.sal) return linea('error', 'Primero abre la salida y llévala al proyector.'); if (!E.video) return linea('error', 'Primero enciende la cámara.'); if (E.midiendo) return;
+  document.querySelectorAll('.menu[open]').forEach(d => d.open = false); luz('proy', 'va'); E.midiendo = true;
+  const v = E.video, W = E.sal.c.width, H = E.sal.c.height, lista = G.patrones(W, H, 8), w = 640, h = Math.round(640 * v.videoHeight / v.videoWidth), c = lienzo(w, h), x = c.getContext('2d', { willReadFrequently: true });
+  const ver1 = () => { x.drawImage(v, 0, 0, w, h); return G.gris(x.getImageData(0, 0, w, h).data, w, h); }, brillo = () => { const g = ver1(); let s = 0, n = 0; for (let i = 0; i < g.length; i += 7, n++) s += g[i]; return s / n; };
   try {
-    for (const [i, p] of lista.entries()) { E.salida = p; progreso(`Escaneando la pared: ${Math.round(i / lista.length * 100)} %`); await duerme(200); await cuadroCamara(v); await cuadroCamara(v); x.drawImage(v, 0, 0, w, h); fotos.push(G.gris(x.getImageData(0, 0, w, h).data, w, h)); }
-    const k = E.cam.w / w, pares = G.decodificar(fotos, lista, w, h, W, H, { umbral: 7 }).map(([a, b]) => [[(a[0] + .5) * k, (a[1] + .5) * k], b]), r = G.homografiaRobusta(pares, { umbral: 24 });
-    if (!r || pares.length < 800) throw new Error('La cámara no alcanzó a leer las franjas. Baja la luz del cuarto, revisa que el proyector apunte a lo que ve la cámara, o usa los 4 puntos.');
-    E.calce = { H: r.H, W, H_: H, pares, error: r.error }; luz('proy', 'si'); $('proy-info').textContent = `Calce listo con ${pares.length} puntos. Error típico: ${r.error.toFixed(1)} pixeles del proyector.`; guardar();
-  } catch (e) { luz('proy', E.calce ? 'si' : 'va'); linea('error', e.message); } finally { E.salida = 'luz'; progreso(''); }
+    progreso('Midiendo el retraso del proyector'); E.retraso = await medirRetraso(brillo); let mejor = null;
+    // Si la señal se atora a media lectura, el segundo intento espera más y se queda el mejor de los dos.
+    for (let n = 0; n < 2; n++) {
+      const espera = Math.min(2500, Math.max(120, E.retraso + 90) * (n ? 1.8 : 1) + n * 150), fotos = [];
+      for (const [i, p] of lista.entries()) { E.salida = p; progreso(`${n ? 'Segundo intento, más despacio' : 'Escaneando la pared'}: ${Math.round(i / lista.length * 100)} %`); await duerme(espera); await cuadroCamara(v); await cuadroCamara(v); fotos.push(ver1()); }
+      const k = E.cam.w / w, pares = G.decodificar(fotos, lista, w, h, W, H, { umbral: 7 }).map(([a, b]) => [[(a[0] + .5) * k, (a[1] + .5) * k], b]), r = pares.length < 800 ? null : G.homografiaRobusta(pares, { umbral: 24 });
+      if (r && (!mejor || r.error < mejor.r.error)) mejor = { r, pares }; if (mejor && mejor.r.error < 12) break;
+    }
+    if (!mejor) throw new Error('La cámara no alcanzó a leer las franjas. Baja la luz del cuarto, revisa que el proyector apunte a lo que ve la cámara, o usa los 4 puntos.');
+    const { r, pares } = mejor; E.calce = { H: r.H, W, H_: H, pares, error: r.error, retraso: E.retraso }; luz('proy', 'si'); $('proy-info').textContent = `Calce listo con ${pares.length} puntos. Error típico: ${r.error.toFixed(1)} pixeles del proyector. Retraso medido: unos ${E.retraso} ms.`; guardar();
+  } catch (e) { luz('proy', E.calce ? 'si' : 'va'); linea('error', e.message); } finally { E.salida = 'luz'; E.midiendo = false; progreso(''); }
 }
 function calzarCuatro() {
   if (!E.sal) return linea('error', 'Primero abre la salida y llévala al proyector.');
@@ -367,7 +412,7 @@ const tecla = (k, v) => { if (['izq', 'der', 'arr', 'aba', 'a', 'b'].includes(k)
 let pendiente; function guardar() { if (E.modo !== 'local') return; clearTimeout(pendiente); pendiente = setTimeout(() => fetch('/api/sesion', { method: 'PUT', body: JSON.stringify({ foto: E.foto && aURL(E.foto, 'image/jpeg', .92), zonas: JSON.parse(copia()), escena: E.escena, calce: E.calce && { ...E.calce, pares: E.calce.pares?.filter((_, i) => !(i % 4)) } }) }).catch(() => { }), 700); }
 async function recuperar() {
   const s = await fetch('/api/sesion').then(r => r.json()).catch(() => null); if (!s?.foto) return;
-  const i = new Image(); i.src = s.foto; await i.decode(); ponerFoto(i, i.naturalWidth, i.naturalHeight); E.zonas = s.zonas || []; E.calce = s.calce || null;
+  const i = new Image(); i.src = s.foto; await i.decode(); ponerFoto(i, i.naturalWidth, i.naturalHeight); E.zonas = s.zonas || []; E.calce = s.calce || null; E.retraso = s.calce?.retraso || 0;
   for (const c of E.zonas.map(z => z.contenido)) if (c?.url) await motor.medio(c.url, /\.(mp4|webm)$/.test(c.url) ? 'video' : 'imagen').catch(() => { });
   if (s.escena) await ponerEscena(s.escena).catch(() => { }); if (E.zonas.some(z => z.contenido)) ver('luz'); pintarGrupos();
 }

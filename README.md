@@ -17,6 +17,8 @@ npm run preparar   # una sola vez: revisa Codex y conecta Higgsfield si quieres
 npm run remoto     # laptop y cel; usa "npm start" para solo la laptop
 ```
 
+En Windows también puedes dar doble clic en `Iniciar Pared Viva.bat`. Si tu proyector es inalámbrico, conéctalo antes con Windows+K y elige Extender con Windows+P. Al abrir la salida, la app la manda a esa pantalla, mide cuánto se retrasa la señal y calza la pared sola. Si la señal se traba, repite la lectura más despacio.
+
 La guía completa, con cómo acomodar el proyector y qué hacer si algo falla, está en [`guia.html`](guia.html). Ábrela en el navegador.
 
 ## Dónde está cada cosa
