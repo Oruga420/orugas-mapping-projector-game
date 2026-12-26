@@ -29,7 +29,7 @@ La carpeta también se publica en Vercel y entonces no hace falta laptop. El cel
 - **Con Astra:** usa la [API de OpenAI](https://platform.openai.com), que se paga aparte de ChatGPT. Al terminar cada pedido dice cuánto costó y se detiene en 1.50 USD.
 - **Si mueves el cel:** Ajustar otra vez regresa cada zona a su lugar.
 
-[**Publicar mi copia en Vercel**](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FOruga420%2Forugas-mapping-projector-game%2Ftree%2Fweb-cel&project-name=pared-viva&repository-name=pared-viva&env=OPENAI_API_KEY,PARED_CLAVE&envDescription=OPENAI_API_KEY%20es%20tu%20llave%20de%20OpenAI.%20PARED_CLAVE%20es%20una%20palabra%20larga%20que%20inventas%20para%20usar%20Astra%20desde%20el%20cel.). Te pide estas dos variables ahí mismo. Nunca las pongas en el código:
+[**Publicar mi copia en Vercel**](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FOruga420%2Forugas-mapping-projector-game&project-name=pared-viva&repository-name=pared-viva&env=OPENAI_API_KEY,PARED_CLAVE&envDescription=OPENAI_API_KEY%20es%20tu%20llave%20de%20OpenAI.%20PARED_CLAVE%20es%20una%20palabra%20larga%20que%20inventas%20para%20usar%20Astra%20desde%20el%20cel.). Te pide estas dos variables ahí mismo. Nunca las pongas en el código:
 
 | Variable | Qué es |
 |---|---|
