@@ -12,7 +12,7 @@ const lienzo = (w, h) => Object.assign(document.createElement('canvas'), { width
 
 const E = {
   modo: 'cargando', cam: { w: 1280, h: 720 }, foto: null, clara: null, gris: null, video: null, zonas: [], sel: new Set(), mapa: null, ver: 'foto', lineas: true,
-  calce: null, retraso: 0, midiendo: false, salida: 'luz', sal: null, brillo: 1, teclas: {}, raton: [.5, .5], abajo: false, hist: [], dibujo: null, cuatro: null, ocupada: false, remotos: 0, escena: null,
+  calce: null, retraso: 0, midiendo: false, falta: false, salida: 'luz', sal: null, brillo: 1, teclas: {}, raton: [.5, .5], abajo: false, hist: [], dibujo: null, cuatro: null, ocupada: false, remotos: 0, escena: null,
   quieto: matchMedia('(prefers-reduced-motion: reduce)').matches
 };
 const cursor = { x: 640, y: 400, ve: false, clic: 0, texto: 'Astra' }; let traza = null;
@@ -180,28 +180,32 @@ function dibujarCapa(x, mapa, k, propia) {
 }
 
 // ---------- Proyector ----------
-function abrirSalida() {
-  if (E.sal && !E.sal.win.closed) return llevarAlProyector(E.sal.win);
-  const win = open('salida.html', 'pared-salida', 'popup,width=960,height=540'); if (!win) return linea('error', 'El navegador bloqueó la ventana de salida. Permite ventanas emergentes para localhost.');
+// La salida vive en otra ventana. Chrome solo da pantalla completa con un clic, y abrir una ventana gasta el suyo.
+// Por eso se abre desde que tocas "Proyector", ya puesta en la segunda pantalla, y el clic en "Abrir salida" la llena.
+const completa = win => { try { win.postMessage('completa', { targetOrigin: location.origin, delegate: 'fullscreen' }); } catch { } };
+const viva = () => E.sal && !E.sal.win.closed, otraPantalla = d => d.screens.find(p => p !== d.currentScreen && !p.isPrimary) || d.screens.find(p => p !== d.currentScreen);
+const pantallas = async () => { try { return screen.isExtended && window.getScreenDetails ? otraPantalla(await getScreenDetails()) : null; } catch { return null; } };
+function abrirVentana(o) {
+  const win = open('salida.html', 'pared-salida', o ? `popup,left=${o.availLeft},top=${o.availTop},width=${o.availWidth},height=${o.availHeight}` : 'popup,width=960,height=540'); if (!win) return null;
   const listo = () => {
     const c = win.document.getElementById('lienzo'); if (!c) return setTimeout(listo, 100);
-    E.sal = { win, c, x: c.getContext('2d') }; luz('proy', E.calce ? 'si' : 'va'); $('b-salida').textContent = 'Poner en pantalla completa'; llevarAlProyector(win);
-    win.addEventListener('resize', ajusteSolo); win.document.addEventListener('fullscreenchange', ajusteSolo);
+    E.sal = { win, c, x: c.getContext('2d') }; luz('proy', E.calce ? 'si' : 'va'); win.addEventListener('resize', ajusteSolo);
+    win.document.addEventListener('fullscreenchange', () => { if (win.document.fullscreenElement) { E.falta = false; $('b-salida').textContent = 'Poner en pantalla completa'; } ajusteSolo(); });
   };
-  setTimeout(listo, 300);
+  E.falta = !!o; setTimeout(listo, 100); return win;
 }
-// Si hay una segunda pantalla (HDMI o Windows+K), pone la salida ahí y pide pantalla completa.
-async function llevarAlProyector(win) {
-  if (win.document.fullscreenElement) return ajusteSolo();
-  // El permiso de pantalla completa sale del clic, así que se pasa antes de esperar nada. Al abrir la ventana ese clic ya se gastó: ahí falta un segundo clic.
-  const completa = () => { try { win.postMessage('completa', { targetOrigin: location.origin, delegate: 'fullscreen' }); } catch { } };
-  if (!screen.isExtended) { completa(); return linea('obra', 'Solo veo una pantalla. En Windows: Windows+K para conectar el proyector y Windows+P, Extender. Luego vuelve a dar clic en este botón.'); }
-  if (!window.getScreenDetails) return completa();
-  try {
-    const d = await getScreenDetails(), otra = d.screens.find(p => p !== d.currentScreen && !p.isPrimary) || d.screens.find(p => p !== d.currentScreen); if (!otra) return;
-    win.moveTo(otra.availLeft, otra.availTop); win.resizeTo(otra.availWidth, otra.availHeight); await duerme(350); completa(); await duerme(900);
-    if (!win.document.fullscreenElement) { $('proy-info').textContent = 'La salida ya está en la otra pantalla. Da clic otra vez en el botón para ponerla en pantalla completa: ahí se mide y se calza sola.'; linea('obra', $('proy-info').textContent); }
-  } catch { completa(); linea('obra', 'No tengo permiso para mover ventanas. Arrastra la salida al proyector y haz clic en ella.'); }
+async function prepararSalida() { if (viva() || E.modo === 'demo' || !screen.isExtended) return; const o = await pantallas(); if (o && !viva()) abrirVentana(o); }
+async function abrirSalida() {
+  if (!viva()) {
+    const antes = navigator.userActivation?.isActive, o = await pantallas();
+    if (!abrirVentana(o)) return linea('error', antes && !navigator.userActivation?.isActive ? 'Listo el permiso. Da clic otra vez en Abrir salida.' : 'El navegador bloqueó la ventana de salida. Permite ventanas emergentes para localhost.');
+    return linea('obra', o ? 'La salida ya está en el proyector. Da un clic más, donde sea, para llenar la pantalla: ahí mide el retraso y se calza sola.' : screen.isExtended ? 'Lleva la ventana de salida al proyector y haz clic en ella.' : 'Solo veo una pantalla. En Windows: Windows+K para conectar el proyector y Windows+P, Extender. Luego vuelve a dar clic en este botón.');
+  }
+  const { win } = E.sal; if (win.document.fullscreenElement) return ajusteSolo();
+  if (win.screenX === 0 || !E.falta) { const o = await pantallas(); if (o && (win.screenX < o.availLeft || win.screenX >= o.availLeft + o.availWidth)) { win.moveTo(o.availLeft, o.availTop); win.resizeTo(o.availWidth, o.availHeight); await duerme(350); } }
+  if (!screen.isExtended) return linea('obra', 'Sigo viendo una sola pantalla. En Windows: Windows+K para conectar el proyector y Windows+P, Extender.');
+  if (win.screen.availLeft === screen.availLeft && win.screen.availTop === screen.availTop) return linea('obra', 'La salida sigue en la pantalla de la laptop. Arrástrala al proyector y haz clic en ella, o dale permiso a Chrome para manejar ventanas en el candado de la barra de dirección.');
+  completa(win); await duerme(900); if (!win.closed && !win.document.fullscreenElement) linea('obra', 'Haz clic en la ventana de salida para ponerla en pantalla completa.');
 }
 // En cuanto la salida queda en pantalla completa y hay cámara, mide y calza sin que se lo pidan. También si después cambia de tamaño.
 let esperaAjuste; function ajusteSolo() {
@@ -420,6 +424,9 @@ async function recuperar() {
 }
 
 document.querySelectorAll('[data-ver]').forEach(b => b.onclick = () => ver(b.dataset.ver));
+document.querySelector('#m-proy summary').addEventListener('click', prepararSalida);
+// Si la ventana ya está en el proyector y le falta la pantalla completa, el siguiente clic o tecla en la app se la da.
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, e => { if (E.falta && viva() && e.key !== 'Escape') { E.falta = false; completa(E.sal.win); } }, true);
 for (const [id, f] of Object.entries({ 'b-camara': encenderCamara, 'v-camara': encenderCamara, 'b-foto': tomarFoto, 'b-salida': abrirSalida, 'b-escanear': escanear, 'b-cuatro': calzarCuatro, 'b-dibujar': () => modoDibujo(!E.dibujo), 'b-deshacer': deshacer, 'b-borrar': borrarSel, 'b-medir': () => { E.mapa = null; ver('prof'); }, 'b-lineas': () => { E.lineas = !E.lineas; $('b-lineas').setAttribute('aria-pressed', E.lineas); }, 'b-oscura': () => { $('negro').hidden = false; $('negro').focus(); document.documentElement.requestFullscreen?.().catch(() => { }); } })) $(id).onclick = f;
 $('camara').onchange = encenderCamara; $('modelo-prof').onchange = () => { E.mapa = null; luz('prof'); }; $('brillo').oninput = e => E.brillo = +e.target.value;
 $('v-foto').onchange = e => e.target.files[0] && fotoDeArchivo(e.target.files[0]); $('imagenes').onchange = e => { adjuntar(e.target.files); e.target.value = ''; };
